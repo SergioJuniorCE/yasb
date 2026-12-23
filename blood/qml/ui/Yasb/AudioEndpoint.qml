@@ -16,6 +16,9 @@ QtObject {
         QtObject {
             property string key
             property string name
+            property string process
+            property string appId
+            property string icon
             property int volume
             property bool muted
         }

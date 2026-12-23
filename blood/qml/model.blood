@@ -1,12 +1,6 @@
 /// Keep the loader model stable between reloads. Only the readings change on a tick.
 namespace yasb.qml
 
-priv fn quoted(s: str) -> str {
-    let out = std.bytes.Bytes.new()
-    std.json.push_str(mut out, s)
-    std.bytes.Bytes.into_str_lossy(move out)
-}
-
 priv fn paint(p: yasb.Paint) -> str {
     let hex = "0123456789abcdef"
     let out = "#"
@@ -15,7 +9,7 @@ priv fn paint(p: yasb.Paint) -> str {
         let n = (value >> ((7 - i) * 4)) & 15
         out.push(hex[n..n + 1])
     }
-    quoted(out)
+    yasb.quoted(out)
 }
 
 priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.sys.Fs } {
@@ -52,16 +46,24 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
                 .Volume => "Volume"
                 .Microphone => "Microphone"
                 .PowerPlan => "PowerPlan"
+                .Gpu => "Gpu"
+                .Media => "Media"
+                .Weather => "Weather"
+                .Github => "Github"
+                .ServerMonitor => "ServerMonitor"
+                .GlazewmWorkspaces => "GlazewmWorkspaces"
+                .PowerMenu => "PowerMenu"
+                .WindowSwitcher => "WindowSwitcher"
             }
         }
         let color = if present { match bar.widgets[i].widget.settings.color { .Some(p) => paint(p), .None => "null" } } else { "null" }
-        items.push("{\"slot\":\"$slot\",\"file\":${quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
+        items.push("{\"slot\":\"$slot\",\"file\":${yasb.quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
     }
     let auto_size = c.length is .Auto
-    let out = "{\"id\":${bar.id},\"name\":${quoted(c.name)},\"screen\":${quoted(bar.screen.name)},\"edge\":\"$edge\","
-    out.push("\"themeFile\":${quoted(theme_file)},\"topmost\":${c.always_on_top},\"autoSize\":$auto_size,\"thickness\":${c.thickness},")
+    let out = "{\"id\":${bar.id},\"name\":${yasb.quoted(c.name)},\"screen\":${yasb.quoted(bar.screen.name)},\"edge\":\"$edge\","
+    out.push("\"themeFile\":${yasb.quoted(theme_file)},\"topmost\":${c.always_on_top},\"autoSize\":$auto_size,\"thickness\":${c.thickness},")
     out.push("\"background\":${paint(t.bar_background)},\"text\":${paint(t.text)},\"accent\":${paint(t.accent)},")
-    out.push("\"font\":${quoted(t.font_family)},\"fontSize\":${t.font_size},\"radius\":${t.radius},")
+    out.push("\"font\":${yasb.quoted(t.font_family)},\"fontSize\":${t.font_size},\"radius\":${t.radius},")
     out.push("\"padding\":${t.padding},\"spacing\":${t.spacing},\"items\":[${std.text.join(items, ",")}]}")
     out
 }
@@ -78,7 +80,7 @@ priv fn readings(s: yasb.runtime.State) -> str {
         let values: Vec<str> = []
         for item in bar.widgets {
             let f = item.face
-            values.push("{\"text\":${quoted(f.text)},\"icon\":${quoted(f.icon)},\"shown\":${f.shown}}")
+            values.push("{\"text\":${yasb.quoted(f.text)},\"icon\":${yasb.quoted(f.icon)},\"shown\":${f.shown}}")
         }
         bars.push("\"${bar.id}\":{\"visible\":${bar.presence.shown},\"values\":[${std.text.join(values, ",")}]}")
     }

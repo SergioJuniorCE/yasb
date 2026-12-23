@@ -1,0 +1,156 @@
+/// Open windows and their icons, and the services the C++ helpers answer for.
+namespace yasb.win
+
+priv const TEXT_CAP: u32 = 262144
+
+priv fn bytes(n: u64) -> Vec<u8> { [0u8 for _ in 0..n] }
+priv fn received(data: Vec<u8>, size: u32) -> Vec<Vec<str>> { records(std.text.from_utf8_lossy(data[0..size.to_u64()])) }
+
+pub fn media_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(TEXT_CAP.to_u64())
+    let size = Raw.media(mut data, TEXT_CAP)
+    received(data, size)
+}
+pub fn gpu_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(16384)
+    let size = Raw.gpu(mut data, 16384)
+    received(data, size)
+}
+pub fn server_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(65536)
+    let size = Raw.server_results(mut data, 65536)
+    received(data, size)
+}
+pub fn user_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(8192)
+    let size = Raw.user(mut data, 8192)
+    received(data, size)
+}
+
+/// A picture as text an `Image` can load; "" for none.
+priv fn picture_url(data: Vec<u8>, size: u32) -> str {
+    if size == 0 { return "" }
+    "data:image/png;base64,${std.enc.base64_str(data[0..size.to_u64()], .Standard)}"
+}
+pub fn media_art(id: u32) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) || id == 0 { return "" }
+    let cap = 4194304u32
+    let data = bytes(cap.to_u64())
+    let size = Raw.media_art(id, mut data, cap)
+    picture_url(data, size)
+}
+
+pub fn media_send(name: str, value: i64, app: str) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    let command: u32 = match name {
+        "toggle" => 1
+        "previous" => 2
+        "next" => 3
+        "seek" => 4
+        "shuffle" => 5
+        "repeat" => 6
+        "forward" => 7
+        "back" => 8
+        "open" => { Raw.media_open(wide(app)); return }
+        _ => return
+    }
+    Raw.media_send(command, value, wide(app))
+}
+
+pub fn check_server(c: ServerCheck) -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) { return false }
+    Raw.server_check(c.id, wide(c.url), if c.verify { 1 } else { 0 }, if c.certificates { 1 } else { 0 }, c.timeout) != 0
+}
+
+pub fn run_power(action: u32) -> bool needs { Raw } { if std.os.target() is .Windows { Raw.power(action) != 0 } else { false } }
+pub fn uptime() -> u64 needs { Raw } { if std.os.target() is .Windows { Raw.uptime() / 1000 } else { 0 } }
+
+/// Encrypts for this Windows user, or with `open` decrypts. Empty when Windows refuses.
+pub fn secret(open: bool, data: Vec<u8>) -> Vec<u8> needs { Raw } {
+    if !(std.os.target() is .Windows) || data.is_empty() || data.len() > 8192 { return [] }
+    let out = bytes(16384)
+    let size = Raw.secret(if open { 1 } else { 0 }, data, data.len().to_u32(), mut out, 16384)
+    [out[i] for i in 0..size.to_u64()]
+}
+
+pub struct OpenWindow {
+    pub hwnd: u64
+    pub pid: u32
+    pub title: str
+    pub class: str
+    pub path: str
+    pub active: bool
+    pub minimized: bool
+    pub cloaked: bool
+}
+
+/// The windows a taskbar shows, front to back.
+pub fn open_windows() -> Vec<OpenWindow> needs { Raw } {
+    let out: Vec<OpenWindow> = []
+    if !(std.os.target() is .Windows) { return out }
+    let front = Raw.foreground()
+    let hwnd = Raw.top_window(0)
+    let looked = 0u64
+    while hwnd != 0 && looked < 4096 {
+        let at = hwnd
+        // GW_HWNDNEXT
+        hwnd = Raw.next_window(at, 2)
+        looked += 1
+        if Raw.is_visible(at) == 0 { continue }
+        // GWL_EXSTYLE: WS_EX_TOOLWINDOW never has a button, WS_EX_APPWINDOW always. GW_OWNER marks dialogs
+        let style = Raw.window_long(at, -20)
+        if (style & 0x80) != 0 { continue }
+        if (style & 0x40000) == 0 && (Raw.next_window(at, 4) != 0 || (style & 0x0800_0000) != 0) { continue }
+        let pid: u32 = 0
+        let _ = Raw.window_thread(at, mut pid)
+        if pid == Raw.process_id() { continue }
+        let text: Vec<u16> = [0u16 for _ in 0..512u64]
+        if Raw.window_text(at, mut text, 512) == 0 { continue }
+        let class = class_of(at)
+        if class == "Progman" || class == "WorkerW" { continue }
+        // DWMWA_CLOAKED
+        let cloaked: u32 = 0
+        let _ = Raw.dwm_get(at, 14, mut cloaked, 4)
+        out.push(OpenWindow {
+            hwnd: at, pid, title: narrow(text), class: move class, path: path_of(pid)
+            active: at == front, minimized: Raw.is_iconic(at) != 0, cloaked: cloaked != 0
+        })
+    }
+    out
+}
+
+/// The icon of a window, or of the program at `path` when `hwnd` is 0.
+pub fn icon_url(hwnd: u64, path: str) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let data = bytes(65536)
+    let size = Raw.icon(hwnd, wide(path), 48, mut data, 65536)
+    picture_url(data, size)
+}
+
+pub fn window_json(w: OpenWindow, icon: str) -> str {
+    let out = "{\"hwnd\":${w.hwnd},\"pid\":${w.pid},\"title\":${yasb.quoted(w.title)},\"className\":${yasb.quoted(w.class)},"
+    out.push("\"process\":${yasb.quoted(basename(w.path))},\"active\":${w.active},\"minimized\":${w.minimized},\"cloaked\":${w.cloaked},\"icon\":${yasb.quoted(icon)}}")
+    out
+}
+
+priv fn listed(hwnd: u64) -> bool needs { Raw } {
+    for w in open_windows() { if w.hwnd == hwnd { return true } }
+    false
+}
+
+/// Only a window from the list, so a message can't reach any other.
+pub fn show_window(hwnd: u64) needs { Raw } {
+    if !(std.os.target() is .Windows) || !listed(hwnd) { return }
+    // SW_RESTORE
+    if Raw.is_iconic(hwnd) != 0 { let _ = Raw.show_window(hwnd, 9) }
+    let popup = Raw.last_popup(hwnd)
+    let _ = Raw.to_front(if popup != 0 && Raw.is_visible(popup) != 0 { popup } else { hwnd })
+}
+pub fn close_window(hwnd: u64) needs { Raw } {
+    // WM_CLOSE, so the app can still ask to save
+    if std.os.target() is .Windows && listed(hwnd) { let _ = Raw.post(hwnd, 0x10, 0, 0) }
+}

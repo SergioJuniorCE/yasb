@@ -47,6 +47,9 @@ priv fn monitor_in(area: yasb.Rect) -> u64 needs { Raw } {
     Raw.monitor_at((low32(area.y + area.h / 2) << 32) | low32(area.x + area.w / 2), 0)
 }
 
+/// The monitor's `HMONITOR`, as other window managers name it.
+pub fn screen_handle(s: Screen) -> u64 needs { Raw } { monitor_in(s.area) }
+
 priv fn scale_at(area: yasb.Rect) -> f64 needs { Raw } {
     if !(std.os.target() is .Windows) { return 1.0 }
     let x: u32 = 96

@@ -1,0 +1,121 @@
+/// What the C++ helpers in `windows` send: UTF-8 fields that end in U+001F, in records that end in U+001E.
+/// Turning them into JSON is pure, so it is tested anywhere.
+namespace yasb.win
+
+pub fn records(text: str) -> Vec<Vec<str>> {
+    let out: Vec<Vec<str>> = []
+    for line in text.split("\u{1e}") {
+        if line.is_empty() { continue }
+        let row: Vec<str> = []
+        let parts = line.split("\u{1f}")
+        // Every field has an end, so what follows the last one is empty
+        for i in 0..parts.len() - 1 { row.push(parts[i].clone()) }
+        out.push(move row)
+    }
+    out
+}
+
+/// A whole number, and 0 for anything else.
+priv fn number(row: Vec<str>, i: u64) -> i64 {
+    if i >= row.len() { return 0 }
+    (try std.num.parse_i64(row[i])).ok() ?? 0
+}
+priv fn yes(row: Vec<str>, i: u64) -> str { if number(row, i) != 0 { "true" } else { "false" } }
+/// Thousandths as a decimal number.
+priv fn milli(row: Vec<str>, i: u64) -> str { yasb.fixed(number(row, i).to_f64() / 1000.0, 3) }
+
+pub fn media_json(rows: Vec<Vec<str>>) -> str {
+    let players: Vec<str> = []
+    let current = ""
+    for r in rows {
+        if r.len() != 21 { continue }
+        if number(r, 6) != 0 { current = r[0].clone() }
+        let repeat = match number(r, 15) { 1 => "track", 2 => "list", _ => "none" }
+        let p = "{\"appId\":${yasb.quoted(r[0])},\"appName\":${yasb.quoted(r[1])},\"process\":${yasb.quoted(r[2])},"
+        p.push("\"title\":${yasb.quoted(r[3])},\"artist\":${yasb.quoted(r[4])},\"album\":${yasb.quoted(r[5])},")
+        p.push("\"playing\":${yes(r, 7)},\"canPlayPause\":${yes(r, 8)},\"canPrevious\":${yes(r, 9)},\"canNext\":${yes(r, 10)},")
+        p.push("\"canSeek\":${yes(r, 11)},\"canShuffle\":${yes(r, 12)},\"canRepeat\":${yes(r, 13)},\"shuffle\":${yes(r, 14)},\"repeat\":\"$repeat\",")
+        p.push("\"position\":${milli(r, 16)},\"positionTime\":${number(r, 17)},\"duration\":${milli(r, 18)},\"rate\":${milli(r, 19)},\"art\":${number(r, 20)}}")
+        players.push(move p)
+    }
+    "{\"current\":${yasb.quoted(current)},\"players\":[${std.text.join(players, ",")}]}"
+}
+
+/// The number of the current player's picture; 0 for none.
+pub fn media_picture(rows: Vec<Vec<str>>) -> u32 {
+    for r in rows { if r.len() == 21 && number(r, 6) != 0 { return number(r, 20).to_u32() } }
+    0
+}
+
+pub fn gpu_json(rows: Vec<Vec<str>>) -> str {
+    let out: Vec<str> = []
+    for r in rows {
+        if r.len() != 9 { continue }
+        let total = number(r, 2)
+        let used = number(r, 3)
+        let free = if total > used { total - used } else { 0 }
+        let g = "{\"index\":${out.len()},\"name\":${yasb.quoted(r[0])},\"utilization\":${yasb.fixed(number(r, 1).to_f64() / 100.0, 2)},"
+        g.push("\"mem_total\":$total,\"mem_used\":$used,\"mem_free\":$free,\"mem_shared_total\":${number(r, 4)},\"mem_shared_used\":${number(r, 5)},")
+        g.push("\"temp\":${number(r, 6)},\"fan_speed\":${number(r, 7)},\"power_draw\":${milli(r, 8)}}")
+        out.push(move g)
+    }
+    "[${std.text.join(out, ",")}]"
+}
+
+pub fn servers_json(rows: Vec<Vec<str>>) -> str {
+    let out: Vec<str> = []
+    for r in rows {
+        if r.len() != 5 { continue }
+        let days = if number(r, 3) != 0 { "${number(r, 4)}" } else { "null" }
+        out.push("{\"id\":${number(r, 0)},\"code\":${number(r, 1)},\"ms\":${number(r, 2)},\"ssl\":$days}")
+    }
+    "[${std.text.join(out, ",")}]"
+}
+
+pub fn user_json(rows: Vec<Vec<str>>) -> str {
+    if rows.len() != 1 || rows[0].len() != 4 { return "{}" }
+    let r = rows[0]
+    "{\"name\":${yasb.quoted(r[0])},\"email\":${yasb.quoted(r[1])},\"administrator\":${yes(r, 2)},\"picture\":${yasb.quoted(r[3])}}"
+}
+
+/// Only these can be asked for. `None` for any other text.
+pub fn power_action(name: str) -> Option<u32> {
+    match name {
+        "lock" => .Some(1)
+        "signout" => .Some(2)
+        "sleep" => .Some(3)
+        "hibernate" => .Some(4)
+        "restart" => .Some(5)
+        "shutdown" => .Some(6)
+        "force_restart" => .Some(7)
+        "force_shutdown" => .Some(8)
+        _ => .None
+    }
+}
+
+/// `toggle 0 Spotify.exe`: the command, its value, and the player, which may contain spaces.
+pub fn media_command(line: str) -> Option<(str, i64, str)> {
+    let a = (try std.text.split_once(line, " ")).ok() ?? return .None
+    let b = (try std.text.split_once(a.after, " ")).ok() ?? return .None
+    let value = (try std.num.parse_i64(b.before)).ok() ?? return .None
+    if value < 0 || b.after.is_empty() { return .None }
+    .Some((a.before.clone(), value, b.after.clone()))
+}
+
+@derive(Eq)
+pub struct ServerCheck { pub id: u32, pub timeout: u32, pub verify: bool, pub certificates: bool, pub url: str }
+
+/// `513 5 1 1 https://example.com`
+pub fn server_check(line: str) -> Option<ServerCheck> {
+    let n: Vec<u64> = []
+    let rest = line.clone()
+    for _ in 0..4u64 {
+        let cut = (try std.text.split_once(rest, " ")).ok() ?? return .None
+        n.push((try std.num.parse_u64(cut.before)).ok() ?? return .None)
+        rest = cut.after.clone()
+    }
+    if n[0] > 0xFFFF_FFFF || n[1] < 1 || n[1] > 30 || n[2] > 1 || n[3] > 1 { return .None }
+    let url = std.text.ascii_lower_str(rest)
+    if !url.starts_with("http://") && !url.starts_with("https://") { return .None }
+    .Some(ServerCheck { id: n[0].to_u32(), timeout: n[1].to_u32(), verify: n[2] == 1, certificates: n[3] == 1, url: move rest })
+}

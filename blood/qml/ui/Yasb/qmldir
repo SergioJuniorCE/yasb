@@ -20,3 +20,16 @@ singleton Usage 1.0 Usage.qml
 AudioEndpoint 1.0 AudioEndpoint.qml
 AudioOutput 1.0 AudioOutput.qml
 AudioInput 1.0 AudioInput.qml
+singleton Web 1.0 Web.qml
+singleton WeatherStore 1.0 WeatherStore.qml
+singleton ServerRounds 1.0 ServerRounds.qml
+WeatherForecast 1.0 WeatherForecast.qml
+GitHubNotifications 1.0 GitHubNotifications.qml
+GlazewmWorkspaceList 1.0 GlazewmWorkspaceList.qml
+ServerChecks 1.0 ServerChecks.qml
+GpuMonitor 1.0 GpuMonitor.qml
+NowPlaying 1.0 NowPlaying.qml
+PowerSession 1.0 PowerSession.qml
+User 1.0 User.qml
+WindowList 1.0 WindowList.qml
+WindowThumbnail 1.0 WindowThumbnail.qml

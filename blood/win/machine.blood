@@ -195,6 +195,7 @@ pub fn measure(mut w: yasb.Widget, at_ms: u64) needs { Raw } {
             else { w.take(.Missing) }
         }
         .PowerPlan => w.take(active_plan())
+        _ => w.take(.Missing)
     }
 }
 

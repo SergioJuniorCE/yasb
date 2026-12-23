@@ -1,7 +1,7 @@
 namespace yasb.win
 
 pub struct SoundDevice { pub id: str, pub name: str, pub current: bool }
-pub struct SoundApp { pub key: str, pub name: str, pub volume: u64, pub muted: bool }
+pub struct SoundApp { pub key: str, pub path: str, pub name: str, pub volume: u64, pub muted: bool }
 pub struct Sound {
     pub available: bool = false
     pub name: str = ""
@@ -51,9 +51,10 @@ pub fn audio(input: bool, action: AudioAction, details: bool) -> Sound needs { R
                 id: move key, name: text_at(rows, at + 2064, 256), current: word32(rows, at + 12) != 0
             })
         } else {
-            let name = basename(path_of(pid))
+            let path = path_of(pid)
+            let name = basename(path)
             result.apps.push(SoundApp {
-                key: move key, name: if name.is_empty() { "PID $pid" } else { move name }
+                key: move key, path: move path, name: if name.is_empty() { "PID $pid" } else { move name }
                 volume: word32(rows, at + 4).to_u64(), muted: word32(rows, at + 8) != 0
             })
         }

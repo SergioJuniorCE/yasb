@@ -1,0 +1,50 @@
+namespace yasb.win
+
+test "records keep empty fields and drop only the ends" {
+    let rows = records("a\u{1f}\u{1f}b\u{1f}\u{1e}c\u{1f}\u{1e}")
+    assert rows.len() == 2
+    assert rows[0].len() == 3 && rows[0][1] == "" && rows[0][2] == "b"
+    assert rows[1].len() == 1
+    assert records("").is_empty()
+}
+
+test "a player becomes JSON with its quotes escaped" {
+    let part = "\u{1f}"
+    let fields: Vec<str> = ["Spotify.exe", "Spotify", "Spotify.exe", "Say \"hi\"", "Band", "", "1", "1", "1", "1", "1", "1", "0", "1", "0", "2", "61500", "1700000000000", "180000", "1000", "7"]
+    let rows = records("${std.text.join(fields, part)}$part\u{1e}")
+    let text = media_json(rows)
+    assert (try std.json.Value.parse(text)).is_ok()
+    assert text.starts_with("{\"current\":\"Spotify.exe\"")
+    assert text.contains("\"title\":\"Say \\\"hi\\\"\"")
+    assert text.contains("\"repeat\":\"list\",\"position\":61.500,\"positionTime\":1700000000000,\"duration\":180.000,\"rate\":1.000,\"art\":7")
+    assert media_picture(rows) == 7
+    assert media_json([]) == "{\"current\":\"\",\"players\":[]}"
+}
+
+test "graphics memory never goes below zero" {
+    let text = gpu_json(records("GPU\u{1f}4250\u{1f}100\u{1f}150\u{1f}10\u{1f}5\u{1f}60\u{1f}30\u{1f}75500\u{1f}\u{1e}"))
+    assert (try std.json.Value.parse(text)).is_ok()
+    assert text.contains("\"utilization\":42.50") && text.contains("\"mem_free\":0,") && text.contains("\"power_draw\":75.500")
+    assert gpu_json(records("short\u{1f}\u{1e}")) == "[]"
+}
+
+test "a server without a certificate has no days left" {
+    assert servers_json(records("257\u{1f}200\u{1f}31\u{1f}1\u{1f}-2\u{1f}\u{1e}258\u{1f}0\u{1f}0\u{1f}0\u{1f}0\u{1f}\u{1e}"))
+        == "[{\"id\":257,\"code\":200,\"ms\":31,\"ssl\":-2},{\"id\":258,\"code\":0,\"ms\":0,\"ssl\":null}]"
+}
+
+test "only known power actions and web servers are accepted" {
+    assert power_action("lock") == .Some(1) && power_action("force_shutdown") == .Some(8)
+    assert power_action("shutdown /r") is .None && power_action("") is .None
+    let .Some(c) = server_check("513 5 1 0 https://example.com/a b") else { assert false; return }
+    assert c.id == 513 && c.verify && !c.certificates && c.url == "https://example.com/a b"
+    assert server_check("513 5 1 0 file:///C:/x") is .None
+    assert server_check("513 99 1 0 http://x") is .None
+    assert server_check("513 5 http://x") is .None
+}
+
+test "a media command keeps spaces in the player" {
+    let .Some(m) = media_command("seek 61500 My Player") else { assert false; return }
+    assert m.0 == "seek" && m.1 == 61500 && m.2 == "My Player"
+    assert media_command("seek -5 x") is .None && media_command("toggle 0 ") is .None && media_command("toggle") is .None
+}

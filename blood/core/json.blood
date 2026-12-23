@@ -1,0 +1,8 @@
+namespace yasb
+
+/// `s` as a JSON string, with its quotes.
+pub fn quoted(s: str) -> str {
+    let out = std.bytes.Bytes.new()
+    std.json.push_str(mut out, s)
+    std.bytes.Bytes.into_str_lossy(move out)
+}

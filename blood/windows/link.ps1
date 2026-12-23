@@ -42,8 +42,10 @@ $jobs | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel 
 $objs = @(Get-ChildItem $obj -Filter *.obj)
 if ($objs.Count -ne $jobs.Count) { throw "Only $($objs.Count) of $($jobs.Count) files compiled" }
 
-& cl.exe /nologo /std:c++17 /O2 /MD /EHsc /c (Join-Path $PSScriptRoot 'audio.cpp') "/Fo$obj\audio.obj"
-if ($LASTEXITCODE) { throw 'Core Audio compilation failed' }
+foreach ($name in 'audio', 'desktop', 'gpu', 'servers', 'media') {
+    & cl.exe /nologo /std:c++20 /O2 /MD /EHsc /utf-8 /DUNICODE /D_UNICODE /c (Join-Path $PSScriptRoot "$name.cpp") "/Fo$obj\native_$name.obj"
+    if ($LASTEXITCODE) { throw "$name.cpp did not compile" }
+}
 $objs = @(Get-ChildItem $obj -Filter *.obj)
 
 $rc = Join-Path $obj 'app.rc'

@@ -1,12 +1,15 @@
 /// Windows, as YASB needs it: `Machine` for readings, `Desktop` for windows and monitors, `Pipe` for
-/// commands. The Core Audio COM calls use a Windows SDK shim.
+/// commands. What Windows offers only through COM or WinRT
+/// comes from the C++ files in `windows`.
 Package {
     name: "yasb.win"
     caps: []
     deps: [Dep { name: "yasb.core" }]
     ffi: Ffi {
         symbols: [
-            "yasb_audio",
+            "yasb_audio", "yasb_user", "yasb_power", "yasb_icon", "yasb_secret", "yasb_gpu", "yasb_server_check",
+            "yasb_server_results", "yasb_media", "yasb_media_art", "yasb_media_send", "yasb_media_open",
+            "GetTickCount64", "IsIconic", "ShowWindow", "SetForegroundWindow", "GetLastActivePopup",
             "GetIpAddrTable", "GetLogicalDrives", "GetDriveTypeW", "GetVolumeInformationW", "GetKeyboardLayoutList",
             "GetKeyState", "PostMessageW", "ShellExecuteW", "SHEmptyRecycleBinW",
             "MessageBeep", "PowerEnumerate", "PowerReadFriendlyName", "PowerGetActiveScheme",

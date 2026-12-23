@@ -8,6 +8,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .Start, widget: "Cpu" }
             yasb.Placed { slot: .Center, widget: "Custom" }
             yasb.Placed { slot: .Center, widget: "Clock" }
+            yasb.Placed { slot: .Center, widget: "Servers" }
             yasb.Placed { slot: .End, widget: "Memory" }
             yasb.Placed { slot: .End, widget: "Disk" }
             yasb.Placed { slot: .End, widget: "Language" }
@@ -18,6 +19,14 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "PowerPlan" }
             yasb.Placed { slot: .End, widget: "Volume" }
             yasb.Placed { slot: .End, widget: "Microphone" }
+            yasb.Placed { slot: .End, widget: "Gpu" }
+            yasb.Placed { slot: .End, widget: "Media" }
+            yasb.Placed { slot: .End, widget: "Weather" }
+            yasb.Placed { slot: .End, widget: "Github" }
+            yasb.Placed { slot: .End, widget: "ServerMonitor" }
+            yasb.Placed { slot: .End, widget: "GlazewmWorkspaces" }
+            yasb.Placed { slot: .End, widget: "PowerMenu" }
+            yasb.Placed { slot: .End, widget: "WindowSwitcher" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -49,9 +58,24 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("traffic", "{\"connected\":true,\"downloadRate\":2000,\"uploadRate\":1500,\"sessionDownloaded\":6000,\"sessionUploaded\":3000,\"adapterName\":\"Test\"}")
     let _ = qt.json("foreground", "{\"title\":\"Test window\",\"className\":\"Editor\",\"exe\":\"editor.exe\",\"hwnd\":\"42\",\"pid\":45,\"path\":\"C:/editor.exe\",\"monitor\":\"Other\"}")
     let _ = qt.json("bin", "{\"count\":2,\"bytes\":4096}")
-    let _ = qt.json("output", "{\"available\":true,\"volume\":73,\"deviceName\":\"Speakers\",\"apps\":[{\"key\":\"a\",\"name\":\"Player\",\"volume\":28,\"muted\":false}]}")
+    let _ = qt.json("output", "{\"available\":true,\"volume\":73,\"deviceName\":\"Speakers\",\"apps\":[{\"key\":\"a\",\"name\":\"Player\",\"process\":\"player\",\"volume\":28,\"muted\":false}]}")
     let _ = qt.json("input", "{\"available\":true,\"volume\":20,\"muted\":true,\"deviceName\":\"USB Mic\"}")
     let _ = qt.json("plans", "{\"items\":[{\"id\":\"1\",\"name\":\"Balanced\"}],\"active\":\"1\"}")
+    let _ = qt.json("weatherPlaces", "{\"weather\":{\"name\":\"Lisbon\",\"country\":\"Portugal\",\"latitude\":38.72,\"longitude\":-9.13}}")
+    let _ = qt.json("monitorHandles", "{\"Test\":\"65537\"}")
+    let _ = qt.json("user", "{\"name\":\"Sam\",\"administrator\":true}")
+    qt.number("uptime", 93600.0)
+    // One transparent pixel
+    let pixel = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    let _ = qt.json("mediaArt", "{\"id\":3,\"url\":\"$pixel\"}")
+    let part = "\u{1f}"
+    let song: Vec<str> = ["Player.exe", "Player", "Player", "Song", "Band", "Album", "1", "0", "1", "1", "1", "1", "1", "1", "0", "2", "30000", "0", "120000", "1000", "3"]
+    let _ = qt.json("media", yasb.win.media_json(yasb.win.records("${std.text.join(song, part)}$part\u{1e}")))
+    let _ = qt.json("gpus", yasb.win.gpu_json(yasb.win.records("Test GPU\u{1f}4200\u{1f}8589934592\u{1f}2147483648\u{1f}0\u{1f}0\u{1f}61\u{1f}30\u{1f}75500\u{1f}\u{1e}")))
+    let front = yasb.win.OpenWindow { hwnd: 11, pid: 1, title: "First", class: "A", path: "C:\\a.exe", active: true, minimized: false, cloaked: false }
+    let behind = yasb.win.OpenWindow { hwnd: 12, pid: 2, title: "Second", class: "B", path: "C:\\b.exe", active: false, minimized: true, cloaked: false }
+    let away = yasb.win.OpenWindow { hwnd: 13, pid: 3, title: "Away", class: "C", path: "C:\\c.exe", active: false, minimized: false, cloaked: true }
+    let _ = qt.json("windows", "[${yasb.win.window_json(front, pixel)},${yasb.win.window_json(behind, pixel)},${yasb.win.window_json(away, "")}]")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..30u64 {

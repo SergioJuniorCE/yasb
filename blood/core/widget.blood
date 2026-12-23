@@ -3,7 +3,11 @@
 namespace yasb
 
 @derive(Copy, Eq, Show)
-pub enum Kind { Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin, PowerPlan, Volume, Microphone }
+pub enum Kind {
+    Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin, PowerPlan, Volume, Microphone
+    // These have a face only in the Qt build
+    Gpu, Media, Weather, Github, ServerMonitor, GlazewmWorkspaces, PowerMenu, WindowSwitcher
+}
 
 pub fn kind_of(name: str) -> Option<Kind> {
     match std.text.ascii_lower_str(name) {
@@ -19,6 +23,14 @@ pub fn kind_of(name: str) -> Option<Kind> {
         "volume" => .Some(.Volume)
         "microphone" => .Some(.Microphone)
         "powerplan" => .Some(.PowerPlan)
+        "gpu" => .Some(.Gpu)
+        "media" => .Some(.Media)
+        "weather" => .Some(.Weather)
+        "github" => .Some(.Github)
+        "servermonitor" => .Some(.ServerMonitor)
+        "glazewmworkspaces" => .Some(.GlazewmWorkspaces)
+        "powermenu" => .Some(.PowerMenu)
+        "windowswitcher" => .Some(.WindowSwitcher)
         _ => .None
     }
 }
@@ -82,6 +94,7 @@ pub fn Settings.standard(kind: Kind) -> Settings {
         .Volume => Settings { kind, icon: "\u{e767}", label: "{level}", alternate: "{device}" }
         .Microphone => Settings { kind, icon: "\u{e720}", label: "{level}", alternate: "{device}" }
         .PowerPlan => Settings { kind, icon: "\u{e945}", interval: 5000, label: "{active_plan}", alternate: "Power Plan" }
+        _ => Settings { kind, interval: 60000 }
     }
 }
 

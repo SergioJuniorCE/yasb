@@ -21,12 +21,14 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     defer s.close()
     let counters = yasb.win.Counters.open()
     defer counters.close()
-    let services = Services {}
+    let services = Services { apps: apps_at(s.home) }
     defer services.disks.close()
     let initial = std.sys.Clock.now() / 1_000_000
     let _ = s.measure(initial)
     let saved = yasb.home.read_file("${s.home}/blood-clock.json") ?? "{}"
     if !qt.json("clockData", saved) { let _ = qt.json("clockData", "{}") }
+    let places = yasb.home.read_file("${s.home}/blood-weather.json") ?? "{}"
+    if !qt.json("weatherPlaces", places) { let _ = qt.json("weatherPlaces", "{}") }
     publish_due(mut services, s, initial, true)
     monitors(s, counters)
     if !qt.json("live", readings(s)) || !qt.json("bars", layouts(s)) { return 2 }
@@ -49,6 +51,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
             action(mut s, message)
             dirty = true
         }
+        if s.quit { break }
         if now >= looked + 1000 {
             if s.stale() { let _ = s.load() }
             looked = now

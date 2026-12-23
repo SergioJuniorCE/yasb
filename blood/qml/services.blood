@@ -11,6 +11,7 @@ priv struct Services {
     plans_due: u64 = 0
     network_start: u64 = 0
     interface: u64 = 0
+    apps: Apps = Apps {}
 }
 
 priv fn enabled(s: yasb.runtime.State, kind: yasb.Kind) -> bool {
@@ -25,16 +26,16 @@ priv fn publish_plans(error: str) needs { yasb.win.Raw, qt.Host } {
     let active = ""
     for p in yasb.win.plans() {
         if p.active { active = p.id.clone() }
-        plans.push("{\"id\":${quoted(p.id)},\"name\":${quoted(p.name)}}")
+        plans.push("{\"id\":${yasb.quoted(p.id)},\"name\":${yasb.quoted(p.name)}}")
     }
-    let _ = qt.json("plans", "{\"items\":[${std.text.join(plans, ",")}],\"active\":${quoted(active)},\"error\":${quoted(error)}}")
+    let _ = qt.json("plans", "{\"items\":[${std.text.join(plans, ",")}],\"active\":${yasb.quoted(active)},\"error\":${yasb.quoted(error)}}")
 }
 
 priv fn publish_drives(mut disks: yasb.win.Disks) needs { yasb.win.Raw, qt.Host } {
     let drives: Vec<str> = []
     for d in disks.sample() {
         let kind = if d.removable { "USB" } else { "Local" }
-        let item = "{\"letter\":\"${d.letter}\",\"name\":${quoted(d.label)},\"type\":\"$kind\","
+        let item = "{\"letter\":\"${d.letter}\",\"name\":${yasb.quoted(d.label)},\"type\":\"$kind\","
         item.push("\"total\":${d.total},\"free\":${d.free},\"read\":${yasb.fixed(d.read, 0)},\"write\":${yasb.fixed(d.write, 0)}}")
         drives.push(move item)
     }
@@ -44,8 +45,8 @@ priv fn publish_drives(mut disks: yasb.win.Disks) needs { yasb.win.Raw, qt.Host 
 priv fn publish_keyboard(target: u64) needs { yasb.win.Raw, qt.Host } {
     let layouts: Vec<str> = []
     for k in yasb.win.keyboards(target) {
-        let row = "{\"id\":\"${k.id}\",\"name\":${quoted(k.name)},\"current\":${k.current},"
-        row.push("\"tag\":${quoted(k.tag)},\"code\":${quoted(k.code)},\"country\":${quoted(k.country)},\"native\":${quoted(k.native)}}")
+        let row = "{\"id\":\"${k.id}\",\"name\":${yasb.quoted(k.name)},\"current\":${k.current},"
+        row.push("\"tag\":${yasb.quoted(k.tag)},\"code\":${yasb.quoted(k.code)},\"country\":${yasb.quoted(k.country)},\"native\":${yasb.quoted(k.native)}}")
         layouts.push(move row)
     }
     let _ = qt.json("layouts", "[${std.text.join(layouts, ",")}]")
@@ -60,7 +61,7 @@ priv fn publish_traffic(mut services: Services, w: yasb.Widget, now: u64) needs 
         }
         let a = yasb.win.adapter()
         let r = w.rate
-        let data = "{\"connected\":true,\"profileName\":${quoted(a.name)},\"adapterName\":${quoted(a.name)},\"ipAddress\":${quoted(a.ip)},\"isWifi\":${a.wifi},"
+        let data = "{\"connected\":true,\"profileName\":${yasb.quoted(a.name)},\"adapterName\":${yasb.quoted(a.name)},\"ipAddress\":${yasb.quoted(a.ip)},\"isWifi\":${a.wifi},"
         data.push("\"downloadRate\":${yasb.fixed(r.down, 1)},\"uploadRate\":${yasb.fixed(r.up, 1)},")
         data.push("\"sessionDownloaded\":${r.down_bytes},\"sessionUploaded\":${r.up_bytes},\"sessionSeconds\":${(now - services.network_start) / 1000}}")
         let _ = qt.json("traffic", data)
@@ -78,8 +79,8 @@ priv fn publish_reading(s: yasb.runtime.State, kind: yasb.Kind, mut services: Se
             if kind == .NetworkTraffic { publish_traffic(mut services, w, now); return }
             match w.last {
                 .Window { title, class, exe, hwnd, pid, path, monitor } => {
-                    let data = "{\"title\":${quoted(title)},\"className\":${quoted(class)},\"exe\":${quoted(exe)},"
-                    data.push("\"hwnd\":\"$hwnd\",\"pid\":$pid,\"path\":${quoted(path)},\"monitor\":${quoted(monitor)}}")
+                    let data = "{\"title\":${yasb.quoted(title)},\"className\":${yasb.quoted(class)},\"exe\":${yasb.quoted(exe)},"
+                    data.push("\"hwnd\":\"$hwnd\",\"pid\":$pid,\"path\":${yasb.quoted(path)},\"monitor\":${yasb.quoted(monitor)}}")
                     let _ = qt.json("foreground", data)
                 }
                 .Bin { count, bytes } => { let _ = qt.json("bin", "{\"count\":$count,\"bytes\":$bytes}") }
@@ -99,7 +100,11 @@ priv fn publish_reading(s: yasb.runtime.State, kind: yasb.Kind, mut services: Se
     }
 }
 
-priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host } {
+/// Volume and Media both show the output's sessions.
+priv fn plays(s: yasb.runtime.State) -> bool { enabled(s, .Volume) || enabled(s, .Media) }
+
+priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    publish_apps(mut v.apps, s, now, reload)
     if reload || now >= v.quick {
         v.quick = now + 250
         publish_reading(s, .ActiveWindow, mut v, now)
@@ -112,8 +117,8 @@ priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bo
     if reload || now >= v.second {
         v.second = now + 1000
         publish_reading(s, .NetworkTraffic, mut v, now)
-        if enabled(s, .Volume) { publish_audio(false, .Sample) }
-        if enabled(s, .Microphone) { publish_audio(true, .Sample) }
+        if plays(s) { publish_audio(mut v.apps, false, .Sample) }
+        if enabled(s, .Microphone) { publish_audio(mut v.apps, true, .Sample) }
         publish_reading(s, .Bin, mut v, now)
         publish_reading(s, .Battery, mut v, now)
         if enabled(s, .Battery) { qt.boolean("saver", yasb.win.saver_active()) }
@@ -129,12 +134,13 @@ priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bo
 }
 
 priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, now: u64) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    if app_event(mut v.apps, mut s, message, now) { return }
     if message.starts_with("output ") || message.starts_with("input ") {
         let input = message.starts_with("input ")
         let start = if input { 6u64 } else { 7u64 }
-        if !enabled(s, if input { .Microphone } else { .Volume }) { return }
+        if !(if input { enabled(s, .Microphone) } else { plays(s) }) { return }
         if yasb.win.audio_command(message[start..message.len()]) is .Some(cmd) {
-            publish_audio(input, cmd)
+            publish_audio(mut v.apps, input, cmd)
         }
     } else if message.starts_with("plan ") && enabled(s, .PowerPlan) {
         let ok = yasb.win.select_plan(message[5..message.len()])
@@ -176,17 +182,18 @@ priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, n
     }
 }
 
-priv fn publish_audio(input: bool, action: yasb.win.AudioAction) needs { yasb.win.Raw, qt.Host } {
+priv fn publish_audio(mut cache: Apps, input: bool, action: yasb.win.AudioAction) needs { yasb.win.Raw, qt.Host } {
     let a = yasb.win.audio(input, action, true)
     let devices: Vec<str> = []
     for d in a.devices {
-        devices.push("{\"id\":${quoted(d.id)},\"name\":${quoted(d.name)},\"current\":${d.current}}")
+        devices.push("{\"id\":${yasb.quoted(d.id)},\"name\":${yasb.quoted(d.name)},\"current\":${d.current}}")
     }
     let apps: Vec<str> = []
     for app in a.apps {
-        apps.push("{\"key\":${quoted(app.key)},\"name\":${quoted(app.name)},\"volume\":${app.volume},\"muted\":${app.muted}}")
+        let icon = cached_icon(mut cache, 0, app.path)
+        apps.push("{\"key\":${yasb.quoted(app.key)},\"name\":${yasb.quoted(app.name)},\"process\":${yasb.quoted(app.name)},\"icon\":${yasb.quoted(icon)},\"volume\":${app.volume},\"muted\":${app.muted}}")
     }
-    let data = "{\"available\":${a.available},\"deviceName\":${quoted(a.name)},\"volume\":${a.volume},\"muted\":${a.muted},"
+    let data = "{\"available\":${a.available},\"deviceName\":${yasb.quoted(a.name)},\"volume\":${a.volume},\"muted\":${a.muted},"
     data.push("\"devices\":[${std.text.join(devices, ",")}],\"apps\":[${std.text.join(apps, ",")}]}")
     let _ = qt.json(if input { "input" } else { "output" }, data)
 }

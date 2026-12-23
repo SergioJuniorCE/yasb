@@ -4,9 +4,15 @@ if(NOT DEFINED DEST)
 endif()
 set(source "${CMAKE_CURRENT_LIST_DIR}/../../src/core/qml/Yasb")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/ui/" DESTINATION "${DEST}")
+file(WRITE "${DEST}/Yasb/Widgets/qmldir" "module Yasb.Widgets\n")
 foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Volume Widgets/Microphone Widgets/Disk Widgets/Battery
-               Widgets/NetworkTraffic Widgets/Language Widgets/Clock Widgets/ActiveWindow Widgets/Bin)
+               Widgets/NetworkTraffic Widgets/Language Widgets/Clock Widgets/ActiveWindow Widgets/Bin
+               Widgets/Gpu Widgets/Media Widgets/Weather Widgets/Github Widgets/ServerMonitor Widgets/GlazewmWorkspaces
+               Widgets/PowerMenu Widgets/WindowSwitcher)
     file(COPY "${source}/${folder}/" DESTINATION "${DEST}/Yasb/${folder}")
+    if(folder MATCHES "^Widgets/(.+)")
+        file(APPEND "${DEST}/Yasb/Widgets/qmldir" "${CMAKE_MATCH_1} 1.0 ${CMAKE_MATCH_1}/${CMAKE_MATCH_1}.qml\n")
+    endif()
 endforeach()
 file(WRITE "${DEST}/Yasb/Common/qmldir" "module Yasb.Common\n")
 foreach(name BackdropPopup PopupWindow LoadingLine)
@@ -74,3 +80,11 @@ set(icon [=[
 ]=])
 string(REPLACE "import QtQuick.Effects\n" "" before "${before}")
 file(WRITE "${DEST}/Yasb/Widgets/Volume/Volume.qml" "${before}${icon}${after}")
+# The power menu covers a whole screen. A title lets tools and tests find its window.
+file(READ "${source}/Widgets/PowerMenu/PowerMenu.qml" power)
+string(REPLACE "            required property rect area\n" "            required property rect area\n            title: \"Power Menu\"\n" power "${power}")
+string(FIND "${power}" "title: \"Power Menu\"" titled)
+if(titled LESS 0)
+    message(FATAL_ERROR "The upstream power menu has changed")
+endif()
+file(WRITE "${DEST}/Yasb/Widgets/PowerMenu/PowerMenu.qml" "${power}")

@@ -1,5 +1,5 @@
 # Runs a real bar and drives it with yasbc. Leaves a log and screenshots in -Out.
-param([Parameter(Mandatory)] [string] $Bin, [Parameter(Mandatory)] [string] $Out)
+param([Parameter(Mandatory)] [string] $Bin, [Parameter(Mandatory)] [string] $Out, [string] $Player)
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -119,6 +119,8 @@ bars:
     if (Test-Path "$Bin/bloodqt.dll") {
         # Exercise real, read-only popup interactions on the Windows desktop.
         $number = 4
+        $helpers = @()
+        if ($Player) { $helpers = @('--window', '--play' | ForEach-Object { Start-Process $Player -ArgumentList $_ -PassThru }); Start-Sleep 2 }
         foreach ($example in @(
             @{ widget = "Clock"; title = "Calendar" }
             @{ widget = "Disk"; title = "Disk" }
@@ -127,6 +129,13 @@ bars:
             @{ widget = "Volume"; title = "Volume" }
             @{ widget = "Microphone"; title = "Microphone" }
             @{ widget = "PowerPlan"; title = "Power Plans" }
+            @{ widget = "Weather"; title = "Weather" }
+            @{ widget = "Github"; title = "GitHub notifications" }
+            @{ widget = "ServerMonitor"; title = "Server Monitor" }
+            if ($Player) { @{ widget = "Media"; title = "Now playing" } }
+            # Only Escape is ever pressed in the power menu
+            @{ widget = "PowerMenu"; title = "Power Menu"; keys = "{ESC}" }
+            if ($Player) { @{ widget = "WindowSwitcher"; title = "Window Switcher"; keys = "{ENTER}"; switches = $true } }
         )) {
             $number++
             $widget = $example.widget
@@ -140,6 +149,7 @@ bars:
             Wait-For "$widget bar is visible" { [Native.Win]::IsWindowVisible((Bar $number)) }
             Start-Sleep -Milliseconds 900
             $rect = Rect (Bar $number)
+            $front = [Native.Win]::GetForegroundWindow()
             [Native.Win]::SetCursorPos(($rect.L + $rect.R) / 2, ($rect.T + $rect.B) / 2) | Out-Null
             Start-Sleep -Milliseconds 200
             [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
@@ -152,7 +162,21 @@ bars:
             }
             Start-Sleep -Milliseconds 500
             Shot $widget
+            if ($example.keys) {
+                [Windows.Forms.SendKeys]::SendWait($example.keys)
+                Wait-For "$widget closes" { [Native.Win]::FindWindowW([NullString]::Value, $example.title) -eq 0 -or
+                    -not [Native.Win]::IsWindowVisible([Native.Win]::FindWindowW([NullString]::Value, $example.title)) }
+            }
+            if ($example.switches) {
+                Wait-For 'another window is in front' {
+                    $now = [Native.Win]::GetForegroundWindow()
+                    $ownerId = [uint32] 0
+                    [Native.Win]::GetWindowThreadProcessId($now, [ref] $ownerId) | Out-Null
+                    $now -ne 0 -and $now -ne $front -and $ownerId -ne $bar.Id
+                }
+            }
         }
+        $helpers | ForEach-Object { $_.Kill() }
     }
 
     Yasbc stop | Out-Null

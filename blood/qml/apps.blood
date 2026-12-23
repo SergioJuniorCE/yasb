@@ -1,0 +1,169 @@
+/// Media, graphics, servers, windows, the power menu and the GitHub sign-in.
+namespace yasb.qml
+
+priv struct Icon { hwnd: u64, path: str, url: str, used: u64 }
+
+priv struct Apps {
+    home: str = ""
+    /// Where the encrypted sign-in goes: this PC's app data, and not the config folder people share
+    vault: str = ""
+    due: u64 = 0
+    slow: u64 = 0
+    round: u64 = 0
+    icons: Vec<Icon> = []
+    windows: str = ""
+    media: str = ""
+    art: u32 = 0
+    gpus: str = ""
+}
+
+priv fn apps_at(home: str) -> Apps needs { std.sys.Env } {
+    let vault = match std.sys.Env.var("LOCALAPPDATA") {
+        .Some(d) => if d.is_empty() { "" } else { "$d/YASB-Blood" }
+        .None => ""
+    }
+    Apps { home: home.clone(), vault: move vault }
+}
+
+/// Icons are drawn once per window or program.
+priv fn cached_icon(mut a: Apps, hwnd: u64, path: str) -> str needs { yasb.win.Raw } {
+    let round = a.round
+    for i in mut a.icons {
+        if i.hwnd == hwnd && i.path == path { i.used = round; return i.url.clone() }
+    }
+    let url = yasb.win.icon_url(hwnd, path)
+    a.icons.push(Icon { hwnd, path: path.clone(), url: url.clone(), used: round })
+    url
+}
+
+/// Sends only what changed, so QML does not rebuild its rows for nothing.
+priv fn publish(key: str, mut last: str, move now: str) needs { qt.Host } {
+    if last == now { return }
+    if qt.json(key, now) { last = move now }
+}
+
+priv fn publish_windows(mut a: Apps) needs { yasb.win.Raw, qt.Host } {
+    let rows: Vec<str> = []
+    for w in yasb.win.open_windows() {
+        let icon = cached_icon(mut a, w.hwnd, w.path)
+        rows.push(yasb.win.window_json(w, icon))
+    }
+    publish("windows", mut a.windows, "[${std.text.join(rows, ",")}]")
+}
+
+priv fn publish_monitors(s: yasb.runtime.State) needs { yasb.win.Raw, qt.Host } {
+    let rows: Vec<str> = []
+    for screen in s.screens { rows.push("${yasb.quoted(screen.name)}:\"${yasb.win.screen_handle(screen)}\"") }
+    let _ = qt.json("monitorHandles", "{${std.text.join(rows, ",")}}")
+}
+
+priv fn publish_media(mut a: Apps) needs { yasb.win.Raw, qt.Host } {
+    let rows = yasb.win.media_rows()
+    let art = yasb.win.media_picture(rows)
+    if art != a.art {
+        a.art = art
+        let _ = qt.json("mediaArt", "{\"id\":$art,\"url\":${yasb.quoted(yasb.win.media_art(art))}}")
+    }
+    publish("media", mut a.media, yasb.win.media_json(rows))
+}
+
+priv fn publish_token(a: Apps) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    let token = ""
+    if !a.vault.is_empty() {
+        if (try std.sys.Fs.read("${a.vault}/github")).ok() is .Some(data) {
+            token = std.text.from_utf8_lossy(yasb.win.secret(true, data))
+        }
+    }
+    qt.text("githubToken", token)
+}
+
+priv fn publish_apps(mut a: Apps, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    if reload {
+        if enabled(s, .Github) { publish_token(a) }
+        if enabled(s, .PowerMenu) { let _ = qt.json("user", yasb.win.user_json(yasb.win.user_rows())) }
+        if enabled(s, .GlazewmWorkspaces) { publish_monitors(s) }
+    }
+    if reload || now >= a.due {
+        a.due = now + 500
+        a.round += 1
+        if enabled(s, .WindowSwitcher) || enabled(s, .GlazewmWorkspaces) { publish_windows(mut a) }
+        if enabled(s, .Media) { publish_media(mut a) }
+        if enabled(s, .ServerMonitor) {
+            let rows = yasb.win.server_rows()
+            if !rows.is_empty() { let _ = qt.json("serverResults", yasb.win.servers_json(rows)) }
+        }
+    }
+    if reload || now >= a.slow {
+        a.slow = now + 2000
+        if enabled(s, .Gpu) { publish("gpus", mut a.gpus, yasb.win.gpu_json(yasb.win.gpu_rows())) }
+        // Icons of closed windows, a minute after they were last asked for
+        let round = a.round
+        a.icons = [Icon { hwnd: i.hwnd, path: i.path.clone(), url: i.url.clone(), used: i.used } for i in a.icons if i.used + 120 > round]
+    }
+}
+
+priv fn save_token(a: Apps, token: str) -> bool needs { yasb.win.Raw, std.sys.Fs } {
+    if a.vault.is_empty() { return false }
+    let data: Vec<u8> = []
+    for b in std.bytes.of_str(token) { data.push(b) }
+    let sealed = yasb.win.secret(false, data)
+    if sealed.is_empty() { return false }
+    (try std.sys.Fs.make_dir_all(a.vault)).is_ok() && (try std.sys.Fs.write_atomic("${a.vault}/github", sealed)).is_ok()
+}
+
+/// Whether the message was one of these.
+priv fn app_event(mut a: Apps, mut s: yasb.runtime.State, message: str, now: u64) -> bool needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    if message == "power-refresh" {
+        qt.number("uptime", yasb.win.uptime().to_f64())
+        return true
+    }
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    match cmd.before {
+        "power" => {
+            if enabled(s, .PowerMenu) {
+                if yasb.win.power_action(rest) is .Some(n) {
+                    let ok = yasb.win.run_power(n)
+                    if !ok { s.log.say("Windows refused the power action $rest") }
+                    // Sign out, restart and shut down. The bar gives its space back first
+                    if ok && (n == 2 || n >= 5) { s.quit = true }
+                }
+            }
+        }
+        "media" => {
+            if enabled(s, .Media) {
+                if yasb.win.media_command(rest) is .Some(m) {
+                    yasb.win.media_send(m.0, m.1, m.2)
+                    a.due = now + 200
+                }
+            }
+        }
+        "server-check" => {
+            if enabled(s, .ServerMonitor) {
+                if yasb.win.server_check(rest) is .Some(c) { let _ = yasb.win.check_server(c) }
+            }
+        }
+        "window-switch" | "window-close" => {
+            let hwnd = (try std.num.parse_u64(rest)).ok() ?? return true
+            if enabled(s, .WindowSwitcher) {
+                if cmd.before == "window-close" { yasb.win.close_window(hwnd) } else { yasb.win.show_window(hwnd) }
+                a.due = now + 100
+            }
+        }
+        "github-token" => {
+            if enabled(s, .Github) {
+                qt.text("githubToken", rest)
+                if !save_token(a, rest) { s.log.say("Could not save the GitHub sign-in. It lasts until YASB closes") }
+            }
+        }
+        "weather-save" => {
+            if (try std.json.Value.parse(rest)).is_ok() {
+                if !(try std.sys.Fs.write_atomic("${a.home}/blood-weather.json", std.bytes.of_str(rest))).is_ok() {
+                    s.log.say("Could not save the weather location")
+                }
+            }
+        }
+        _ => return false
+    }
+    true
+}
