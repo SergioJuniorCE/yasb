@@ -115,13 +115,13 @@ inline void hyperspeed(const Scene& s) {
         group.Size(s.size());
         for (int copy = 0; copy < Copies; ++copy) {
             const float rush = 1.6f * (1 + 0.35f * copy / (Copies - 1));
-            const float3 far{rush, rush, 1}, near{1, 1, 1};
+            const float3 away{rush, rush, 1}, close{1, 1, 1};
             const auto visual = s.sprite(brush, s.size());
             visual.CenterPoint({s.w / 2, s.h / 2, 0});
             visual.Opacity(1.f / (copy + 1));
             visual.StartAnimation(L"Scale", frames<Vector3KeyFrameAnimation, float3>(s, s.make.CreateVector3KeyFrameAnimation(),
-                leaving ? std::vector<Frame<float3>>{{0, near, s.linear()}, {0.5f, far, s.curve({1, 0}, {1, 1})}}
-                        : std::vector<Frame<float3>>{{0.5f, far, s.linear()}, {1, near, s.curve({0, 0}, {0, 1})}}));
+                leaving ? std::vector<Frame<float3>>{{0, close, s.linear()}, {0.5f, away, s.curve({1, 0}, {1, 1})}}
+                        : std::vector<Frame<float3>>{{0.5f, away, s.linear()}, {1, close, s.curve({0, 0}, {0, 1})}}));
             group.Children().InsertAtTop(visual);
         }
         s.monitor.Children().InsertAtTop(group);
@@ -167,8 +167,8 @@ inline void dive(const Scene& s) {
     const auto fade = s.make.CreateRadialGradientBrush();
     const Color shown{255, 0, 0, 0}, gone{0, 0, 0, 0};
     for (int stop = 0; stop < 5; ++stop) {
-        const float far = stop / 4.f, start = 0.1f + 0.24f * far;
-        const auto color = s.make.CreateColorGradientStop(far, shown);
+        const float reach = stop / 4.f, start = 0.1f + 0.24f * reach;
+        const auto color = s.make.CreateColorGradientStop(reach, shown);
         color.StartAnimation(L"Color", frames<ColorKeyFrameAnimation, Color>(s, s.make.CreateColorKeyFrameAnimation(), {{start, shown, s.linear()}, {start + 0.34f, gone, soft}}));
         fade.ColorStops().Append(color);
     }
