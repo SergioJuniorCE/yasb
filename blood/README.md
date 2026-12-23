@@ -122,7 +122,7 @@ but bars open without one. There is no setup wizard; a first run writes a defaul
 
 Blood has no Windows compiler yet. Linux emits LLVM IR for Windows, and Windows compiles and links it.
 `.github/workflows/blood.yaml` does both, runs the bar on Windows, and uploads both builds.
-The Windows step needs the Windows SDK and clang-cl for the Core Audio COM bridge.
+The Windows step needs the Windows SDK and MSVC for the Core Audio COM bridge.
 Use Blood 0.0.19 and clang 21 to reproduce it locally.
 
 ```sh
