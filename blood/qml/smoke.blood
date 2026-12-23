@@ -35,6 +35,9 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "Launchpad" }
             yasb.Placed { slot: .End, widget: "KomorebiWorkspaces" }
             yasb.Placed { slot: .End, widget: "Obs" }
+            yasb.Placed { slot: .End, widget: "Network" }
+            yasb.Placed { slot: .End, widget: "Bluetooth" }
+            yasb.Placed { slot: .End, widget: "Notifications" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -100,11 +103,21 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     qt.number("quiet", 1.0)
     let _ = qt.json("startApps", yasb.win.start_json(yasb.win.records("a\u{1f}Alpha\u{1f}C:\\a.exe\u{1f}\u{1f}C:\\My Icons\\a.png\u{1f}\u{1e}b\u{1f}Beta\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}c!App\u{1f}Gamma\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}d\u{1f}Delta\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}")))
     let _ = qt.json("launchpadSaved", "{\"order\":[\"gone\",\"c!App\",{\"name\":\"Two\",\"apps\":[\"b\",\"gone\",\"a\"]}],\"hidden\":[]}")
+    let _ = qt.json("network", yasb.win.network_json(yasb.win.records("wifi\u{1f}Home 2\u{1f}Home\u{1f}\u{1f}Wi-Fi\u{1f}ab\u{1f}10.0.0.2\u{1f}internet\u{1f}1\u{1f}75\u{1f}\u{1e}")))
+    let air = yasb.win.wifi_json(yasb.win.records("1\u{1f}1\u{1f}0\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}Home\u{1f}75\u{1f}1\u{1f}1\u{1f}1\u{1f}1\u{1f}\u{1e}Cafe\u{1f}50\u{1f}0\u{1f}0\u{1f}0\u{1f}0\u{1f}\u{1e}\u{1f}20\u{1f}1\u{1f}0\u{1f}0\u{1f}0\u{1f}\u{1e}"))
+    let _ = qt.json("wifi", air.0)
+    let _ = qt.json("wifiNetworks", air.1)
+    let blue = yasb.win.bluetooth_json(yasb.win.records("1\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}A0:00:00:00:00:01\u{1f}Buds\u{1f}0\u{1f}4\u{1f}6\u{1f}1\u{1f}1\u{1f}85\u{1f}\u{1e}A0:00:00:00:00:02\u{1f}Mouse\u{1f}1\u{1f}15\u{1f}2\u{1f}0\u{1f}1\u{1f}-1\u{1f}\u{1e}A0:00:00:00:00:03\u{1f}TV\u{1f}0\u{1f}4\u{1f}15\u{1f}0\u{1f}0\u{1f}-1\u{1f}\u{1e}"))
+    let _ = qt.json("bluetooth", blue.state)
+    let _ = qt.json("bluetoothDevices", blue.devices)
+    let _ = qt.json("bluetoothNearby", blue.nearby)
+    let _ = qt.json("notificationIcons", "{\"chat\":\"$pixel\"}")
+    let _ = qt.json("notifications", yasb.win.notifications_json(yasb.win.records("1\u{1f}3\u{1f}\u{1e}4000000000\u{1f}chat\u{1f}Chat\u{1f}Hello\u{1f}one\u{2028}two\u{1f}via test\u{1f}1700000000000\u{1f}2026-10-23T10:00:00\u{1f}\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}7\u{1f}mail\u{1f}Mail\u{1f}News\u{1f}\u{1f}\u{1f}1700000000000\u{1f}\u{1f}\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}5\u{1f}chat\u{1f}Chat\u{1f}Older\u{1f}\u{1f}\u{1f}1600000000000\u{1f}\u{1f}\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}")))
     let spaces = "{\"containers\":{\"elements\":[]},\"layout\":{\"Default\":\"BSP\"}},{\"name\":\"Web\",\"containers\":{\"elements\":[{\"windows\":{\"elements\":[{\"hwnd\":11,\"title\":\"First\"}]}}]},\"floating_windows\":{\"elements\":[{\"hwnd\":12}]},\"layer\":\"Tiling\"}"
     let _ = qt.json("komorebi", "{\"event\":{},\"state\":{\"monitors\":{\"focused\":0,\"elements\":[{\"id\":65537,\"workspaces\":{\"focused\":1,\"elements\":[$spaces]}}]}}}")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
-    for _ in 0..30u64 {
+    for _ in 0..100u64 {
         if !qt.wait(100) { break }
         if qt.next() is .Some(value) {
             if value == "smoke-ok" { return 0 }

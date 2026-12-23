@@ -1,11 +1,10 @@
 // The taskbar: which app a window belongs to, its name and icon, starting it, the shell's window events,
 // live thumbnails and Peek.
+#include "app.h"
 #include "image.h"
-#include <appmodel.h>
 #include <dwmapi.h>
 #include <exdisp.h>
 #include <propkey.h>
-#include <propsys.h>
 #include <shellapi.h>
 #include <shlguid.h>
 #include <shlobj.h>
@@ -25,6 +24,8 @@
 namespace {
 using Microsoft::WRL::ComPtr;
 using std::wstring;
+using yasb::aumidOf;
+using yasb::processOf;
 
 struct Text {
     LPWSTR value = nullptr;
@@ -41,28 +42,6 @@ bool endsWith(const wstring& text, const wchar_t* end) {
 wstring folderOf(const wstring& path) {
     const size_t at = path.find_last_of(L"\\/");
     return at == wstring::npos ? L"" : path.substr(0, at);
-}
-DWORD processOf(HWND hwnd) {
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    return pid;
-}
-
-wstring aumidOf(HWND hwnd) {
-    wstring id;
-    ComPtr<IPropertyStore> store;
-    PROPVARIANT value{};
-    if (SUCCEEDED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store))) &&
-        SUCCEEDED(store->GetValue(PKEY_AppUserModel_ID, &value)) && value.vt == VT_LPWSTR && value.pwszVal) id = value.pwszVal;
-    PropVariantClear(&value);
-    if (!id.empty()) return id;
-    if (const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, processOf(hwnd))) {
-        wchar_t text[256];
-        UINT32 size = _countof(text);
-        if (GetApplicationUserModelId(process, &size, text) == ERROR_SUCCESS) id = text;
-        CloseHandle(process);
-    }
-    return id;
 }
 // The folder a File Explorer window shows: a path, or the shell's name for a special one.
 wstring folderShown(HWND hwnd) {

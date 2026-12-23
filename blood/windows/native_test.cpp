@@ -4,7 +4,10 @@
 #include <shellapi.h>
 #include <systemmediatransportcontrolsinterop.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Media.h>
+#include <winrt/Windows.UI.Notifications.h>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -48,6 +51,14 @@ unsigned yasb_hotkeys_pressed(char*, unsigned);
 unsigned yasb_komorebi_changes();
 unsigned yasb_komorebi(char*, unsigned);
 void yasb_komorebi_focus(unsigned, unsigned);
+unsigned yasb_network(unsigned, char*, unsigned);
+unsigned yasb_wifi(char*, unsigned);
+void yasb_wifi_do(unsigned, unsigned, PCWSTR, PCWSTR);
+unsigned yasb_bluetooth(char*, unsigned);
+void yasb_bluetooth_do(unsigned, unsigned long long);
+unsigned yasb_notification_changes();
+unsigned yasb_notifications(char*, unsigned);
+void yasb_notification_do(unsigned, unsigned, PCWSTR);
 }
 namespace {
 using namespace winrt::Windows::Media;
@@ -303,6 +314,47 @@ int wmain(int argc, wchar_t** argv) {
     expect(waitFor([&] { std::ifstream in(told); std::string said; std::getline(in, said); return said == "0 2"; }), "it is told to switch");
     TerminateProcess(running, 0);
     expect(waitFor([&] { return read(yasb_komorebi).empty(); }), "and its state goes when it does");
+
+    const auto network = [&] { return std::string(text, yasb_network(1000, text, sizeof text)); };
+    expect(waitFor([&] { return network().find("\x1finternet\x1f") != std::string::npos; }), "the internet connection is read");
+    std::printf("network: %s\n", network().c_str());
+    yasb_wifi_do(1, 1, L"", L"");
+    expect(waitFor([&] { return read(yasb_wifi).find("\x1f" "0\x1f" "0\x1f") != std::string::npos; }), "a scan for Wi-Fi ends");
+    std::printf("Wi-Fi: %s\n", read(yasb_wifi).c_str());
+    yasb_wifi_do(1, 0, L"", L"");
+    read(yasb_bluetooth);
+    yasb_bluetooth_do(1, 0);
+    expect(waitFor([&] { return read(yasb_bluetooth).find("\x1f" "0\x1f\x1f") == 1; }), "Bluetooth is looked at");
+    std::printf("Bluetooth: %s\n", read(yasb_bluetooth).c_str());
+
+    // From PowerShell's name, as a program needs one of Start's to show any
+    const wchar_t sender[] = L"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
+    const auto notify = [&](PCWSTR title) {
+        namespace Note = winrt::Windows::UI::Notifications;
+        winrt::Windows::Data::Xml::Dom::XmlDocument xml;
+        xml.LoadXml(std::wstring(L"<toast launch='https://example.com/' activationType='protocol' displayTimestamp='2026-01-02T03:04:05Z'><visual><binding template='ToastGeneric'><text>")
+            + title + L"</text><text>One</text><text>Two</text><text placement='attribution'>via test</text>"
+            L"<image placement='appLogoOverride' hint-crop='circle' src='file:///C:/Windows/SystemApps/../System32/@WLOGO_96x96.png'/>"
+            L"<image src='file://127.0.0.1/c$/Windows/win.ini'/></binding></visual></toast>");
+        Note::ToastNotificationManager::CreateToastNotifier(sender).Show(Note::ToastNotification(xml));
+    };
+    yasb_notification_changes();
+    pump(1500);
+    notify(L"First toast");
+    notify(L"Second toast");
+    expect(waitFor([&] { const std::string all = read(yasb_notifications); return all.find("First toast") != std::string::npos && all.find("Second toast") != std::string::npos; }), "notifications are read");
+    std::string notes = read(yasb_notifications);
+    std::printf("notifications: %s\n", notes.c_str());
+    expect(notes.find("One\u2028Two\x1fvia test\x1f") != std::string::npos && notes.find("2026-01-02T03:04:05Z") != std::string::npos, "with what their app sent");
+    expect(notes.find("win.ini") == std::string::npos && notes.find("127.0.0.1") == std::string::npos, "and nothing from another computer");
+    const size_t note = notes.find("First toast");
+    yasb_notification_do(2, unsigned(std::strtoul(notes.c_str() + notes.rfind('\x1e', note) + 1, nullptr, 10)), L"");
+    expect(waitFor([&] { return read(yasb_notifications).find("First toast") == std::string::npos; }), "one is removed");
+    expect(read(yasb_notifications).find("Second toast") != std::string::npos, "and not the other");
+    yasb_notification_do(4, 0, sender);
+    expect(waitFor([&] { return read(yasb_notifications).find("Second toast") == std::string::npos; }), "then all of an app's");
+    notify(L"Kept toast");
+    pump(1500);
 
     read(yasb_displays);
     yasb_quiet(0);

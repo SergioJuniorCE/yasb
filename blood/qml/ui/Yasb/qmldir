@@ -45,3 +45,8 @@ singleton LaunchpadStore 1.0 LaunchpadStore.qml
 LaunchpadApps 1.0 LaunchpadApps.qml
 KomorebiWorkspacesModel 1.0 KomorebiWorkspacesModel.qml
 ObsStudio 1.0 ObsStudio.qml
+NetworkConnections 1.0 NetworkConnections.qml
+singleton WifiWatch 1.0 WifiWatch.qml
+WifiNetworks 1.0 WifiNetworks.qml
+BluetoothMonitor 1.0 BluetoothMonitor.qml
+NotificationCenter 1.0 NotificationCenter.qml

@@ -1,0 +1,100 @@
+/// The network, Bluetooth and the notification center.
+namespace yasb.qml
+
+priv struct AppPicture { id: str, url: str }
+priv struct Connect {
+    /// Milliseconds between looks at the signal
+    interval: u32 = 1000
+    network_sent: str = ""
+    wifi_sent: str = ""
+    networks_sent: str = ""
+    bluetooth_sent: str = ""
+    devices_sent: str = ""
+    nearby_sent: str = ""
+    changes: u32 = 0
+    notifications_sent: str = ""
+    pictures: Vec<AppPicture> = []
+}
+
+/// Icons go apart from the notifications, once for each app.
+priv fn publish_notifications(mut v: Connect) needs { yasb.win.Raw, qt.Host } {
+    let rows = yasb.win.notification_rows()
+    let news = false
+    for r in rows {
+        if r.len() != 12 || r[1].is_empty() { continue }
+        let known = false
+        for p in v.pictures { if p.id == r[1] { known = true } }
+        if known { continue }
+        v.pictures.push(AppPicture { id: r[1].clone(), url: yasb.win.app_icon("aumid:${r[1]}", "", "", 0) })
+        news = true
+    }
+    if news {
+        let _ = qt.json("notificationIcons", "{${std.text.join(["${yasb.quoted(p.id)}:${yasb.quoted(p.url)}" for p in v.pictures], ",")}}")
+    }
+    publish("notifications", mut v.notifications_sent, yasb.win.notifications_json(rows))
+}
+
+priv fn publish_connect(mut v: Connect, s: yasb.runtime.State, reload: bool) needs { yasb.win.Raw, qt.Host } {
+    if enabled(s, .Network) {
+        publish("network", mut v.network_sent, yasb.win.network_json(yasb.win.network_rows(v.interval)))
+        let w = yasb.win.wifi_json(yasb.win.wifi_rows())
+        publish("wifi", mut v.wifi_sent, w.0.clone())
+        publish("wifiNetworks", mut v.networks_sent, w.1.clone())
+    }
+    if enabled(s, .Bluetooth) {
+        let b = yasb.win.bluetooth_json(yasb.win.bluetooth_rows())
+        publish("bluetooth", mut v.bluetooth_sent, b.state.clone())
+        publish("bluetoothDevices", mut v.devices_sent, b.devices.clone())
+        publish("bluetoothNearby", mut v.nearby_sent, b.nearby.clone())
+    }
+    if enabled(s, .Notifications) {
+        let changes = yasb.win.notification_changes()
+        if reload || changes != v.changes { v.changes = changes; publish_notifications(mut v) }
+    }
+}
+
+/// Whether the message was one of these. A Wi-Fi password is in one of them, so none is ever logged.
+priv fn connect_event(mut v: Connect, s: yasb.runtime.State, message: str) -> bool needs { yasb.win.Raw } {
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    match cmd.before {
+        "network-interval" => {
+            if yasb.win.numbers(rest, 1) is .Some(n) { if n[0] >= 500 && n[0] <= 60000 { v.interval = n[0].to_u32() } }
+        }
+        "wifi" => {
+            if enabled(s, .Network) { if yasb.win.wifi_order(rest) is .Some(o) { yasb.win.order_wifi(o) } }
+        }
+        "bluetooth" => {
+            if enabled(s, .Bluetooth) {
+                match rest {
+                    "refresh" => yasb.win.bluetooth_do(1, 0)
+                    "scan" => yasb.win.bluetooth_do(2, 0)
+                    "on" => yasb.win.bluetooth_do(3, 0)
+                    "off" => yasb.win.bluetooth_do(4, 0)
+                    _ => {}
+                }
+            }
+        }
+        "bluetooth-connect" | "bluetooth-disconnect" => {
+            let address = yasb.win.bluetooth_address(rest)
+            if enabled(s, .Bluetooth) && address != 0 { yasb.win.bluetooth_do(if cmd.before == "bluetooth-connect" { 5 } else { 6 }, address) }
+        }
+        "notifications" => {
+            if enabled(s, .Notifications) {
+                match rest {
+                    "refresh" => yasb.win.notification_do(1, 0, "")
+                    "clear" => yasb.win.notification_do(5, 0, "")
+                    "center" => yasb.win.notification_do(6, 0, "")
+                    _ => {}
+                }
+            }
+        }
+        "notification-dismiss" | "notification-open" => {
+            let id = (try std.num.parse_u64(rest)).ok() ?? return true
+            if enabled(s, .Notifications) && id <= 0xFFFF_FFFF { yasb.win.notification_do(if cmd.before == "notification-open" { 3 } else { 2 }, id.to_u32(), "") }
+        }
+        "notifications-clear" => { if enabled(s, .Notifications) { yasb.win.notification_do(4, 0, rest) } }
+        _ => return false
+    }
+    true
+}

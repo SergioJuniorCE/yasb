@@ -62,6 +62,9 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
                 .Launchpad => "Launchpad"
                 .KomorebiWorkspaces => "KomorebiWorkspaces"
                 .Obs => "Obs"
+                .Network => "Network"
+                .Bluetooth => "Bluetooth"
+                .Notifications => "Notifications"
             }
         }
         let color = if present { match bar.widgets[i].widget.settings.color { .Some(p) => paint(p), .None => "null" } } else { "null" }

@@ -1,0 +1,170 @@
+/// The network, Bluetooth and the notification center, from the C++ helpers.
+namespace yasb.win
+
+pub fn network_json(rows: Vec<Vec<str>>) -> str {
+    if rows.len() != 1 || rows[0].len() != 10 { return "{}" }
+    let r = rows[0]
+    let out = "{\"kind\":${yasb.quoted(r[0])},\"name\":${yasb.quoted(r[1])},\"ssid\":${yasb.quoted(r[2])},\"mobileType\":${yasb.quoted(r[3])},"
+    out.push("\"adapter\":${yasb.quoted(r[4])},\"adapterId\":${yasb.quoted(r[5])},\"ipAddress\":${yasb.quoted(r[6])},")
+    out.push("\"connectivity\":${yasb.quoted(r[7])},\"metered\":${yes(r, 8)},\"signal\":${number(r, 9)}}")
+    out
+}
+
+/// The state of Wi-Fi, and then the networks in reach.
+pub fn wifi_json(rows: Vec<Vec<str>>) -> (str, str) {
+    if rows.is_empty() || rows[0].len() != 6 { return ("{}", "[]") }
+    let s = rows[0]
+    let state = "{\"available\":${yes(s, 0)},\"enabled\":${yes(s, 1)},\"scanning\":${yes(s, 2)},\"connecting\":${yes(s, 3)},"
+    state.push("\"connectingTo\":${yasb.quoted(s[4])},\"error\":${yasb.quoted(s[5])}}")
+    let out: Vec<str> = []
+    for i in 1..rows.len() {
+        let r = rows[i]
+        if r.len() != 6 { continue }
+        let n = "{\"ssid\":${yasb.quoted(r[0])},\"hidden\":${r[0].is_empty()},\"quality\":${number(r, 1)},\"secured\":${yes(r, 2)},"
+        n.push("\"connected\":${yes(r, 3)},\"known\":${yes(r, 4)},\"autoConnect\":${yes(r, 5)}}")
+        out.push(move n)
+    }
+    (move state, "[${std.text.join(out, ",")}]")
+}
+
+pub struct WifiOrder { pub command: u32, pub on: bool, pub ssid: str, pub password: str }
+priv fn parse_wifi(text: str) -> WifiOrder fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    let command: u32 = match c.str_or("do", "")? {
+        "watch" => 1
+        "scan" => 2
+        "power" => 3
+        "join" => 4
+        "join-hidden" => 5
+        "leave" => 6
+        "forget" => 7
+        "auto" => 8
+        _ => 0
+    }
+    WifiOrder { command, on: c.bool_or("on", false)?, ssid: c.str_or("ssid", "")?, password: c.str_or("password", "")? }
+}
+/// `{"do":"join","ssid":"Home","password":"…","on":true}`. `None` without what the command needs.
+pub fn wifi_order(text: str) -> Option<WifiOrder> {
+    let o = (try parse_wifi(text)).ok() ?? return .None
+    if o.command == 0 || (o.ssid.is_empty() && (o.command == 4 || o.command == 5 || o.command >= 7)) { return .None }
+    .Some(o)
+}
+
+/// What a device is, from its class, or for a low energy one from its appearance.
+pub fn device_kind(le: bool, major: i64, minor: i64) -> str {
+    if le {
+        return match major {
+            1 => "phone"
+            2 => "computer"
+            3 => "watch"
+            15 => match minor { 1 => "keyboard", 2 => "mouse", 3 | 4 => "controller", _ => "generic" }
+            _ => "generic"
+        }
+    }
+    let low = minor % 16
+    match major {
+        1 => match minor { 3 => "laptop", 7 => "tablet", _ => "computer" }
+        2 => "phone"
+        4 => match minor { 1 | 2 => "headset", 6 | 7 => "headphones", _ => "speaker" }
+        5 => match minor / 16 {
+            1 => "keyboard"
+            2 => "mouse"
+            _ => if low >= 2 && low <= 5 { "controller" } else { "generic" }
+        }
+        6 => if low >= 8 { "camera" } else { "generic" }
+        7 => "watch"
+        8 => if low == 1 || low == 2 || low == 5 { "controller" } else { "generic" }
+        _ => "generic"
+    }
+}
+pub struct BluetoothState { pub state: str, pub devices: str, pub nearby: str }
+/// `profiles` is text, as a ListModel holds no lists of it.
+pub fn bluetooth_json(rows: Vec<Vec<str>>) -> BluetoothState {
+    if rows.is_empty() || rows[0].len() != 4 { return BluetoothState { state: "{}", devices: "[]", nearby: "[]" } }
+    let devices: Vec<str> = []
+    let nearby: Vec<str> = []
+    let connected: Vec<str> = []
+    for i in 1..rows.len() {
+        let r = rows[i]
+        if r.len() != 8 { continue }
+        let le = number(r, 2) != 0
+        let major = number(r, 3)
+        let kind = device_kind(le, major, number(r, 4))
+        let on = number(r, 5) != 0
+        let known = number(r, 6) != 0
+        let audio = !le && major == 4
+        let input = if le { major == 15 && kind != "generic" } else { major == 5 }
+        let profiles = if !on { "" } else if audio { "mic, audio" } else if input { "input" } else { "" }
+        let d = "{\"address\":${yasb.quoted(r[0])},\"name\":${yasb.quoted(r[1])},\"kind\":\"$kind\",\"connected\":$on,\"known\":$known,"
+        d.push("\"battery\":${number(r, 7)},\"profiles\":\"$profiles\",\"canConnect\":$audio}")
+        if on && known { connected.push(yasb.quoted(r[1])) }
+        if known { devices.push(move d) } else { nearby.push(move d) }
+    }
+    let s = rows[0]
+    let state = "{\"radioOn\":${yes(s, 0)},\"busy\":${yes(s, 1)},\"pending\":${yasb.quoted(s[2])},\"error\":${yasb.quoted(s[3])},\"connected\":[${std.text.join(connected, ",")}]}"
+    BluetoothState { state: move state, devices: "[${std.text.join(devices, ",")}]", nearby: "[${std.text.join(nearby, ",")}]" }
+}
+/// `A0:B1:C2:D3:E4:F5` as a number; 0 for anything else.
+pub fn bluetooth_address(text: str) -> u64 {
+    let parts = text.split(":")
+    if parts.len() != 6 { return 0 }
+    let out = 0u64
+    for p in parts {
+        if p.len() != 2 { return 0 }
+        for i in 0..2u64 {
+            let c = std.text.ascii_upper_str(p).byte(i)
+            let digit: u64 = if c >= '0' && c <= '9' { (c - '0').to_u64() } else if c >= 'A' && c <= 'F' { (c - 'A').to_u64() + 10 } else { return 0 }
+            out = out * 16 + digit
+        }
+    }
+    out
+}
+
+/// Whether they can be read, how many Windows counts, and the notifications.
+pub fn notifications_json(rows: Vec<Vec<str>>) -> str {
+    if rows.is_empty() || rows[0].len() != 2 { return "{}" }
+    let out: Vec<str> = []
+    for i in 1..rows.len() {
+        let r = rows[i]
+        if r.len() != 12 { continue }
+        let n = "{\"id\":${number(r, 0)},\"appId\":${yasb.quoted(r[1])},\"appName\":${yasb.quoted(r[2])},\"title\":${yasb.quoted(r[3])},"
+        n.push("\"body\":${yasb.quoted(r[4].replace("\u{2028}", "\n"))},\"attribution\":${yasb.quoted(r[5])},\"created\":${number(r, 6)},\"stamp\":${yasb.quoted(r[7])},")
+        n.push("\"logo\":${yasb.quoted(r[8])},\"logoCircle\":${yes(r, 9)},\"hero\":${yasb.quoted(r[10])},\"image\":${yasb.quoted(r[11])}}")
+        out.push(move n)
+    }
+    "{\"allowed\":${yes(rows[0], 0)},\"count\":${number(rows[0], 1)},\"items\":[${std.text.join(out, ",")}]}"
+}
+
+/// `interval` is how often to look at the signal where Windows doesn't tell of its changes.
+pub fn network_rows(interval: u32) -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(8192)
+    let size = Raw.network(interval, mut data, 8192)
+    received(data, size)
+}
+pub fn wifi_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(131072)
+    let size = Raw.wifi(mut data, 131072)
+    received(data, size)
+}
+pub fn order_wifi(o: WifiOrder) needs { Raw } {
+    if std.os.target() is .Windows { Raw.wifi_do(o.command, if o.on { 1 } else { 0 }, wide(o.ssid), wide(o.password)) }
+}
+pub fn bluetooth_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(131072)
+    let size = Raw.bluetooth(mut data, 131072)
+    received(data, size)
+}
+pub fn bluetooth_do(what: u32, address: u64) needs { Raw } { if std.os.target() is .Windows { Raw.bluetooth_do(what, address) } }
+
+/// Goes up with every change. The first call starts listening.
+pub fn notification_changes() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.notification_changes() } else { 0 } }
+pub fn notification_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(TEXT_CAP.to_u64())
+    let size = Raw.notifications(mut data, TEXT_CAP)
+    received(data, size)
+}
+pub fn notification_do(what: u32, id: u32, app: str) needs { Raw } { if std.os.target() is .Windows { Raw.notification_do(what, id, wide(app)) } }

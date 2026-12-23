@@ -272,6 +272,31 @@ Item {
         studio.lost()
         verify("OBS password", studio.error !== "" && !studio.recording.active)
     }
+    function connectChecks(widgets) {
+        const [network, bluetooth, notifications] = widgets
+        const wifi = service(network, WifiNetworks)
+        verify("network", network.connectionName === "Home" && network.format("{name} {signal} {ip}") === "Home 75 10.0.0.2" && network.connectionStatus === "Connected, metered")
+        verify("Wi-Fi networks", wifi.networks.count === 3 && wifi.networks.get(0).connected && wifi.networks.get(2).hidden)
+        network.togglePopup()
+        verify("Wi-Fi is watched", WifiWatch.on)
+        Blood.state.wifiNetworks = [{ ssid: "Cafe", hidden: false, quality: 90, secured: false, connected: true, known: true, autoConnect: true }]
+        verify("Wi-Fi networks change", wifi.networks.count === 1 && wifi.networks.get(0).quality === 90)
+        Blood.state.network = {}
+        verify("no network", network.primary.kind === "none" && network.format("{name}") === "Disconnected")
+        const monitor = service(bluetooth, BluetoothMonitor)
+        bluetooth.settings.deviceAliases = { Buds: "Headphones" }
+        verify("Bluetooth", bluetooth.radioOn && bluetooth.format("{device_name} {device_count}") === "Headphones 1")
+        verify("devices", monitor.devices.count === 2 && monitor.devices.get(0).profiles === "mic, audio" && monitor.nearby.get(0).name === "TV")
+        bluetooth.togglePopup()
+        const center = service(notifications, NotificationCenter)
+        const [first, second, third] = center.notifications
+        verify("notifications", center.count === 3 && first.id === 4000000000 && first.body === "one\ntwo" && first.icon.startsWith("data:"))
+        verify("their times", first.time === Date.UTC(2026, 9, 23, 10) && second.time === 1700000000000 && center.sent("2026-10-23T12:00:00+02:00") === first.time)
+        verify("grouped by app", notifications.groups.length === 2 && notifications.groups[0].items.length === 2)
+        verify("a picture's address", center.url("C:\\My #1\\a.png") === "file:///C:/My%20%231/a.png" && third.logo === "")
+        verify("quiet notifications", center.doNotDisturb)
+        notifications.togglePopup()
+    }
     function exercise() {
         const cpu = bar.leftSlot.content.children[0].item
         const custom = bar.centerSlot.content.children[0].item
@@ -335,6 +360,7 @@ Item {
         keyChecks(launchpad)
         komorebiChecks(komorebi)
         obsChecks(obs)
+        connectChecks(Array.from(widgets).slice(26, 29).map(slot => slot.item))
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

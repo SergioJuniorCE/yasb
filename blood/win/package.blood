@@ -14,6 +14,8 @@ Package {
             "yasb_tray_click", "yasb_tray_refresh", "yasb_tray_front", "yasb_desktops", "yasb_desktop", "yasb_displays",
             "yasb_display_level", "yasb_displays_refresh", "yasb_quiet", "yasb_start_reads", "yasb_start_apps",
             "yasb_start_run", "yasb_hotkeys", "yasb_hotkeys_pressed", "yasb_komorebi_changes", "yasb_komorebi", "yasb_komorebi_focus",
+            "yasb_network", "yasb_wifi", "yasb_wifi_do", "yasb_bluetooth", "yasb_bluetooth_do",
+            "yasb_notification_changes", "yasb_notifications", "yasb_notification_do",
             "IsWindowEnabled", "GetAncestor", "GetPropW",
             "GetTickCount64", "IsIconic", "ShowWindow", "SetForegroundWindow", "GetLastActivePopup",
             "GetIpAddrTable", "GetLogicalDrives", "GetDriveTypeW", "GetVolumeInformationW", "GetKeyboardLayoutList",

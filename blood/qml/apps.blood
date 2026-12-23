@@ -19,6 +19,7 @@ priv struct Apps {
     taskbar: Taskbar = Taskbar {}
     shell: Shell = Shell {}
     launch: Launch = Launch {}
+    connect: Connect = Connect {}
 }
 
 priv fn apps_at(home: str) -> Apps needs { std.sys.Env } {
@@ -100,6 +101,7 @@ priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: b
     let vault = a.vault.clone()
     publish_shell(mut a.shell, vault, s, now, reload)
     publish_launch(mut a.launch, vault, mut s, reload)
+    publish_connect(mut a.connect, s, reload)
     if enabled(s, .Taskbar) {
         // Look at once when Windows says something changed
         let events = yasb.win.shell_events()
@@ -141,7 +143,7 @@ priv fn app_event(mut a: Apps, mut s: yasb.runtime.State, message: str, now: u64
         return true
     }
     let vault = a.vault.clone()
-    if shell_event(mut a.shell, vault, mut s, message) || launch_event(mut a.launch, vault, mut s, message) { return true }
+    if shell_event(mut a.shell, vault, mut s, message) || launch_event(mut a.launch, vault, mut s, message) || connect_event(mut a.connect, s, message) { return true }
     let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
     let rest = cmd.after.clone()
     if taskbar_event(mut a, mut s, cmd.before, rest, now) { return true }

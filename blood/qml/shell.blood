@@ -70,7 +70,7 @@ priv fn publish_shell(mut v: Shell, vault: str, s: yasb.runtime.State, now: u64,
         publish("desktopState", mut v.state_sent, d.1.clone())
     }
     if enabled(s, .Brightness) { publish("displays", mut v.displays_sent, yasb.win.displays_json(yasb.win.display_rows())) }
-    if enabled(s, .Dnd) {
+    if enabled(s, .Dnd) || enabled(s, .Notifications) {
         let quiet = yasb.win.quiet(0)
         if quiet != v.quiet { v.quiet = quiet; qt.number("quiet", quiet.to_f64()) }
     }
@@ -119,7 +119,7 @@ priv fn shell_event(mut v: Shell, vault: str, mut s: yasb.runtime.State, message
             }
         }
         "quiet" => {
-            if enabled(s, .Dnd) {
+            if enabled(s, .Dnd) || enabled(s, .Notifications) {
                 if yasb.win.numbers(rest, 1) is .Some(n) { if n[0] >= 1 && n[0] <= 3 { let _ = yasb.win.quiet(n[0].to_u32()) } }
             }
         }

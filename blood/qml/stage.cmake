@@ -9,7 +9,8 @@ foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Volum
                Widgets/NetworkTraffic Widgets/Language Widgets/Clock Widgets/ActiveWindow Widgets/Bin
                Widgets/Gpu Widgets/Media Widgets/Weather Widgets/Github Widgets/ServerMonitor Widgets/GlazewmWorkspaces
                Widgets/PowerMenu Widgets/WindowSwitcher Widgets/Taskbar Widgets/Systray Widgets/WindowsDesktops Widgets/Brightness
-               Widgets/Dnd Widgets/Launchpad Widgets/KomorebiWorkspaces Widgets/Obs)
+               Widgets/Dnd Widgets/Launchpad Widgets/KomorebiWorkspaces Widgets/Obs
+               Widgets/Network Widgets/Bluetooth Widgets/Notifications)
     file(COPY "${source}/${folder}/" DESTINATION "${DEST}/Yasb/${folder}")
     if(folder MATCHES "^Widgets/(.+)")
         file(APPEND "${DEST}/Yasb/Widgets/qmldir" "${CMAKE_MATCH_1} 1.0 ${CMAKE_MATCH_1}/${CMAKE_MATCH_1}.qml\n")
@@ -110,3 +111,11 @@ foreach(change "layout.move(source|layout.shift(source" "function onModelReset()
     string(REPLACE "${from}" "${to}" launchpad "${launchpad}")
 endforeach()
 file(WRITE "${DEST}/Yasb/Widgets/Launchpad/Launchpad.qml" "${launchpad}")
+# ListModel holds no lists of text, so what a device does comes as one text.
+file(READ "${source}/Widgets/Bluetooth/Bluetooth.qml" bluetooth)
+string(FIND "${bluetooth}" "profiles.join(\", \")" place)
+if(place LESS 0)
+    message(FATAL_ERROR "The upstream Bluetooth widget has changed")
+endif()
+string(REPLACE "profiles.join(\", \")" "profiles" bluetooth "${bluetooth}")
+file(WRITE "${DEST}/Yasb/Widgets/Bluetooth/Bluetooth.qml" "${bluetooth}")

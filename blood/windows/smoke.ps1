@@ -144,6 +144,9 @@ bars:
             @{ widget = "ServerMonitor"; title = "Server Monitor" }
             if ($Player) { @{ widget = "Media"; title = "Now playing" } }
             if ($Player) { @{ widget = "Systray"; title = "Systray" } }
+            @{ widget = "Network"; title = "Network"; wait = 2 }
+            @{ widget = "Bluetooth"; title = "Bluetooth"; wait = 2 }
+            @{ widget = "Notifications"; title = "Notifications"; wait = 2 }
             @{ widget = "Launchpad"; title = "Launchpad"; press = "{ESC}"; wait = 4 }
             # Only Escape is ever pressed in the power menu
             @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
