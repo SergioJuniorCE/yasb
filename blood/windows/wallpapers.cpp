@@ -158,7 +158,7 @@ com_ptr<IWICBitmapSource> open(IWICImagingFactory* api, const std::wstring& path
 }
 
 // A small picture that fills this size, kept in `folder` for the next time.
-std::wstring small(const std::wstring& path, UINT w, UINT h, const std::wstring& folder) {
+std::wstring shrink(const std::wstring& path, UINT w, UINT h, const std::wstring& folder) {
     WIN32_FILE_ATTRIBUTE_DATA about{};
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &about)) return {};
     const std::wstring key = lower(path) + L"|" + std::to_wstring(about.ftLastWriteTime.dwHighDateTime) + L"." + std::to_wstring(about.ftLastWriteTime.dwLowDateTime)
@@ -498,7 +498,7 @@ void yasb_wallpaper_small(PCWSTR path, unsigned w, unsigned h, PCWSTR folder) {
     static std::atomic<unsigned> turn{0};
     makers[turn++ % std::size(makers)].submit([file = std::wstring(path), w, h, where = std::wstring(folder)] {
         std::wstring picture;
-        yasb::attempt([&] { picture = small(file, w, h, where); });
+        yasb::attempt([&] { picture = shrink(file, w, h, where); });
         yasb::Records r;
         r.add(file).add(w).add(h).add(picture).end();
         const std::lock_guard guard(lock);

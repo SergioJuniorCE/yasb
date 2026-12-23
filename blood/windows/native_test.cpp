@@ -424,17 +424,17 @@ int wmain(int argc, wchar_t** argv) {
     draw(walls / L"one.bmp", 640, 360, 0xff3060c0);
     draw(walls / L"more" / L"two.bmp", 300, 500, 0xffc06030);
     std::ofstream(walls / L"not.txt") << "no";
-    const auto small = own().parent_path() / L"small";
-    std::filesystem::remove_all(small);
-    yasb_wallpapers_scan(walls.c_str(), small.c_str());
+    const auto minis = own().parent_path() / L"small";
+    std::filesystem::remove_all(minis);
+    yasb_wallpapers_scan(walls.c_str(), minis.c_str());
     expect(waitFor([&] { return read(yasb_wallpapers).starts_with("0\x1f" "0\x1f" "1\x1f"); }), "wallpapers are looked for");
     const std::string images = read(yasb_wallpaper_images);
     expect(images.find("one.bmp\x1f") != std::string::npos && images.find("two.bmp\x1f") != std::string::npos && images.find("not.txt") == std::string::npos, "and found");
-    yasb_wallpaper_small((walls / L"one.bmp").c_str(), 200, 112, small.c_str());
+    yasb_wallpaper_small((walls / L"one.bmp").c_str(), 200, 112, minis.c_str());
     std::string made;
     expect(waitFor([&] { made += read(yasb_wallpaper_made); return !made.empty(); }), "a small picture is made");
     std::printf("%s\n", made.c_str());
-    expect(made.find("\x1f" "200\x1f" "112\x1f\x1f") == std::string::npos && !std::filesystem::is_empty(small), "and kept");
+    expect(made.find("\x1f" "200\x1f" "112\x1f\x1f") == std::string::npos && !std::filesystem::is_empty(minis), "and kept");
     for (const wchar_t* transition : {L"", L"circle", L"dive"}) {
         const bool first = !*transition;
         const auto path = first ? walls / L"one.bmp" : *transition == L'c' ? walls / L"more" / L"two.bmp" : walls / L"one.bmp";
