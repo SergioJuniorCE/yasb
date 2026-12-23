@@ -29,7 +29,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     if !qt.json("clockData", saved) { let _ = qt.json("clockData", "{}") }
     let places = yasb.home.read_file("${s.home}/blood-weather.json") ?? "{}"
     if !qt.json("weatherPlaces", places) { let _ = qt.json("weatherPlaces", "{}") }
-    publish_due(mut services, s, initial, true)
+    publish_due(mut services, mut s, initial, true)
     monitors(s, counters)
     if !qt.json("live", readings(s)) || !qt.json("bars", layouts(s)) { return 2 }
     qt.import_path(ui)
@@ -58,7 +58,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
         }
         let reload = before != s.next_id || before_count != s.bars.len()
         if s.measure(now) || reload { dirty = true }
-        publish_due(mut services, s, now, reload)
+        publish_due(mut services, mut s, now, reload)
         if reload || now >= sampled + 2000 {
             monitors(s, counters)
             sampled = now

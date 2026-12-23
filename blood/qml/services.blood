@@ -103,8 +103,8 @@ priv fn publish_reading(s: yasb.runtime.State, kind: yasb.Kind, mut services: Se
 /// Volume and Media both show the output's sessions.
 priv fn plays(s: yasb.runtime.State) -> bool { enabled(s, .Volume) || enabled(s, .Media) }
 
-priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
-    publish_apps(mut v.apps, s, now, reload)
+priv fn publish_due(mut v: Services, mut s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
+    publish_apps(mut v.apps, mut s, now, reload)
     if reload || now >= v.quick {
         v.quick = now + 250
         publish_reading(s, .ActiveWindow, mut v, now)

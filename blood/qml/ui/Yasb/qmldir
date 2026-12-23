@@ -33,3 +33,5 @@ PowerSession 1.0 PowerSession.qml
 User 1.0 User.qml
 WindowList 1.0 WindowList.qml
 WindowThumbnail 1.0 WindowThumbnail.qml
+TaskbarApps 1.0 TaskbarApps.qml
+singleton Thumbnails 1.0 Thumbnails.qml

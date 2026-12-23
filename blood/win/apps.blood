@@ -79,20 +79,53 @@ pub fn secret(open: bool, data: Vec<u8>) -> Vec<u8> needs { Raw } {
 
 pub struct OpenWindow {
     pub hwnd: u64
-    pub pid: u32
+    pub pid: u32 = 0
     pub title: str
-    pub class: str
-    pub path: str
-    pub active: bool
-    pub minimized: bool
-    pub cloaked: bool
+    pub class: str = ""
+    pub path: str = ""
+    pub active: bool = false
+    pub minimized: bool = false
+    pub cloaked: bool = false
+    pub flashing: bool = false
+    /// Has a minimize box, and no dialog in the way
+    pub minimizable: bool = true
+    pub monitor: u64 = 0
+}
+
+/// Windows of the shell itself, which look like an app's.
+priv fn shell_class(class: str) -> bool {
+    match class {
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "DV2ControlHost" | "Button" | "SysListView32"
+        | "SysHeader32" | "msctls_statusbar32" | "DirectUIHWND" | "SHELLDLL_DefView" | "#32768" | "ForegroundStaging"
+        | "ApplicationManager_DesktopShellWindow" | "Windows.UI.Composition.DesktopWindowContentBridge"
+        | "Windows.UI.Input.InputSite.WindowClass" | "Windows.Internal.Shell.TabProxyWindow"
+        | "Microsoft-Windows-Sts-ComponentHost-Elevated" | "XamlExplorerHostIslandWindow_WASDK"
+        | "Microsoft.UI.Content.PopupWindowSiteBridge" | "Microsoft.UI.Content.DesktopChildSiteBridge" => true
+        _ => false
+    }
+}
+/// Whether a window with these extended styles, owner, class and program has a taskbar button.
+pub fn has_button(style: i64, owned: bool, class: str, program: str) -> bool {
+    // WS_EX_TOOLWINDOW never has one, WS_EX_APPWINDOW always. Dialogs have an owner
+    if (style & 0x80) != 0 { return false }
+    if (style & 0x40000) == 0 && (owned || (style & 0x0800_0000) != 0) { return false }
+    if shell_class(class) || program == "SearchHost.exe" { return false }
+    match class {
+        // Start and Search; an app's own frame has WS_EX_WINDOWEDGE
+        "ApplicationFrameWindow" | "Windows.UI.Core.CoreWindow" | "StartMenuSizingFrame" | "Shell_LightDismissOverlay" => (style & 0x100) != 0
+        "ImmersiveBackgroundWindow" | "SearchPane" | "NativeHWNDHost" | "Shell_CharmWindow" | "ImmersiveLauncher" =>
+            std.text.ascii_lower_str(program) != "explorer.exe"
+        _ => true
+    }
 }
 
 /// The windows a taskbar shows, front to back.
 pub fn open_windows() -> Vec<OpenWindow> needs { Raw } {
     let out: Vec<OpenWindow> = []
     if !(std.os.target() is .Windows) { return out }
+    // GA_ROOTOWNER, so an app stays in front while its dialog has the focus
     let front = Raw.foreground()
+    if front != 0 { front = Raw.ancestor(front, 3) }
     let hwnd = Raw.top_window(0)
     let looked = 0u64
     while hwnd != 0 && looked < 4096 {
@@ -101,23 +134,27 @@ pub fn open_windows() -> Vec<OpenWindow> needs { Raw } {
         hwnd = Raw.next_window(at, 2)
         looked += 1
         if Raw.is_visible(at) == 0 { continue }
-        // GWL_EXSTYLE: WS_EX_TOOLWINDOW never has a button, WS_EX_APPWINDOW always. GW_OWNER marks dialogs
-        let style = Raw.window_long(at, -20)
-        if (style & 0x80) != 0 { continue }
-        if (style & 0x40000) == 0 && (Raw.next_window(at, 4) != 0 || (style & 0x0800_0000) != 0) { continue }
         let pid: u32 = 0
         let _ = Raw.window_thread(at, mut pid)
         if pid == Raw.process_id() { continue }
         let text: Vec<u16> = [0u16 for _ in 0..512u64]
         if Raw.window_text(at, mut text, 512) == 0 { continue }
         let class = class_of(at)
-        if class == "Progman" || class == "WorkerW" { continue }
+        let path = path_of(pid)
+        // GWL_EXSTYLE, GW_OWNER
+        if !has_button(Raw.window_long(at, -20), Raw.next_window(at, 4) != 0, class, basename(path)) { continue }
+        if Raw.window_prop(at, wide("ITaskList_Deleted")) != 0 { continue }
         // DWMWA_CLOAKED
         let cloaked: u32 = 0
         let _ = Raw.dwm_get(at, 14, mut cloaked, 4)
+        if cloaked != 0 && basename(path) == "ApplicationFrameHost.exe" && Raw.ghost(at) != 0 { continue }
         out.push(OpenWindow {
-            hwnd: at, pid, title: narrow(text), class: move class, path: path_of(pid)
+            hwnd: at, pid, title: narrow(text), class: move class, path: move path
             active: at == front, minimized: Raw.is_iconic(at) != 0, cloaked: cloaked != 0
+            flashing: at != front && Raw.flashing(at) != 0
+            // GWL_STYLE: WS_MINIMIZEBOX. MONITOR_DEFAULTTONEAREST
+            minimizable: (Raw.window_long(at, -16) & 0x20000) != 0 && Raw.is_enabled(at) != 0
+            monitor: Raw.monitor_of(at, 2)
         })
     }
     out
@@ -131,9 +168,12 @@ pub fn icon_url(hwnd: u64, path: str) -> str needs { Raw } {
     picture_url(data, size)
 }
 
-pub fn window_json(w: OpenWindow, icon: str) -> str {
+/// `opened` counts windows in the order they were first seen.
+pub fn window_json(w: OpenWindow, icon: str, app: str, opened: u64) -> str {
     let out = "{\"hwnd\":${w.hwnd},\"pid\":${w.pid},\"title\":${yasb.quoted(w.title)},\"className\":${yasb.quoted(w.class)},"
-    out.push("\"process\":${yasb.quoted(basename(w.path))},\"active\":${w.active},\"minimized\":${w.minimized},\"cloaked\":${w.cloaked},\"icon\":${yasb.quoted(icon)}}")
+    out.push("\"process\":${yasb.quoted(basename(w.path))},\"active\":${w.active},\"minimized\":${w.minimized},\"cloaked\":${w.cloaked},")
+    out.push("\"flashing\":${w.flashing},\"canMinimize\":${w.minimizable},\"monitor\":\"${w.monitor}\",")
+    out.push("\"appId\":${yasb.quoted(app)},\"opened\":$opened,\"icon\":${yasb.quoted(icon)}}")
     out
 }
 

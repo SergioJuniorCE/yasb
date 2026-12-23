@@ -2,6 +2,7 @@ import QtQuick
 import Yasb
 import "Yasb/forecast.js" as Forecast
 import "Yasb/github.js" as GitHub
+import "Yasb/taskbar.js" as Taskbar
 
 Item {
     id: probe
@@ -98,8 +99,37 @@ Item {
         verify("server states", !service.loading && service.results[0].status === "Online" && service.results[0].ssl === 40
             && service.results[1].status === "Offline" && service.results[1].response_code === null && servers.offlineCount === 1)
     }
+    function taskbarChecks(taskbar) {
+        const apps = service(taskbar, TaskbarApps)
+        const ids = () => apps.apps.map(app => app.id).join()
+        verify("pinned apps come first", ids() === "aumid:B,aumid:WindowsTerminal,path:C:\\a.exe" && apps.apps[0].windows[0].minimized)
+        verify("buttons", taskbar.buttons.length === 3)
+        apps.strictFiltering = false
+        verify("every window", apps.apps.length === 4 && ids().endsWith("path:C:\\c.exe,path:C:\\a.exe"))
+        apps.onlyVisible = true
+        verify("this desktop", apps.apps.length === 3)
+        apps.screenName = "Test"
+        verify("this screen", apps.apps.length === 3 && apps.apps[0].windows.length === 0 && apps.apps[2].windows.length === 1)
+        verify("app name", apps.jumpList("path:C:\\a.exe").name === "Editor" && apps.jumpList("aumid:B").name === "Bee")
+        const shells = apps.jumpList("aumid:WindowsTerminal").items
+        verify("terminal profiles", shells.length === 1 && shells[0].text === "Shell" && shells[0].arguments === "-p {1}"
+            && shells[0].icon === "file:///C:/T/a//b.png")
+        verify("folders", Taskbar.jumpList("explorer:C:\\", Blood.state).map(item => item.target).join() === "explorer:C:\\Docs," + Taskbar.THIS_PC)
+        verify("private windows", Taskbar.jumpList("aumid:MSEdge", {})[1].arguments === "--inprivate"
+            && Taskbar.jumpList("path:C:\\firefox.exe", {})[1].arguments === "-private-window")
+        apps.move("aumid:B", 1)
+        verify("a moved pin", ids().startsWith("aumid:WindowsTerminal,aumid:B"))
+        apps.pin("path:C:\\a.exe", 0)
+        verify("a new pin", ids().startsWith("path:C:\\a.exe,") && Blood.state.pins[0].name === "Editor" && apps.apps[0].pinned)
+        apps.unpin("aumid:B")
+        verify("a removed pin", apps.apps.length === 2)
+        const strip = Array.from(taskbar.children).find(item => item.objectName === "buttons")
+        const button = Array.from(strip.children).find(item => item.key === "path:C:\\a.exe")
+        verify("a menu for each button", taskbar.menuEntries(button).map(entry => entry.action ?? entry.type).join() === "launch,unpin,separator,close")
+    }
     function moreChecks(widgets) {
-        const [gpu, media, weather, github, servers, glaze, power, switcher] = widgets
+        const [gpu, media, weather, github, servers, glaze, power, switcher, taskbar] = widgets
+        taskbarChecks(taskbar)
         verify("GPU", gpu.visible && gpu.text === "42%" && gpu.format("{info[mem_used]}/{info[mem_total]}") === "2.0G/8.0G")
         const player = service(media, NowPlaying)
         verify("media", media.label === "Song" && player.position === 30 && player.repeat === "list" && player.thumbnail.startsWith("data:"))
@@ -172,7 +202,7 @@ Item {
         ClockStore.tick(ClockStore.alarms[0].next)
         verify("one-shot", !ClockStore.alarms[0].on && ClockStore.queue[0].name === "Noon")
         ClockStore.stop()
-        moreChecks(Array.from(widgets).slice(10, 18).map(slot => slot.item))
+        moreChecks(Array.from(widgets).slice(10, 19).map(slot => slot.item))
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

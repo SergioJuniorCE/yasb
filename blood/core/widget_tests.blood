@@ -16,9 +16,9 @@ test "a file makes a widget of its own from a built-in" {
 
 test "unknown widgets and settings are reported" {
     let errs = Issues {}
-    assert read_widget("Taskbar", .None, mut errs) is .None
+    assert read_widget("Launcher", .None, mut errs) is .None
     assert read_widget("X", .Some("label: a"), mut errs) is .None
     let _ = read_widget("Cpu", .Some("labl: a\nupdateInterval: 5"), mut errs)
     assert errs.lines.len() == 4
-    assert errs.lines[0].starts_with("Taskbar: is not a built-in widget")
+    assert errs.lines[0].starts_with("Launcher: is not a built-in widget")
 }

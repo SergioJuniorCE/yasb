@@ -1,0 +1,188 @@
+/// Which app a window belongs to, pinned apps, and acting on both.
+namespace yasb.win
+
+/// What the taskbar's own identity rules need, as Windows reports it.
+pub struct Identity { pub aumid: str, pub folder: str, pub arguments: str, pub name: str }
+
+/// The path an app keeps across updates. `…\app-1.2.3\App.exe` and Scoop's `…\scoop\apps\app\1.2.3\app.exe`
+/// lose their version, in the lower case YASB 3 writes them in.
+pub fn stable_path(path: str) -> str {
+    let file = (try std.text.rsplit_once(path, "\\")).ok() ?? return path.clone()
+    let folder = (try std.text.rsplit_once(file.before, "\\")).ok() ?? return path.clone()
+    let name = std.text.ascii_lower_str(folder.after)
+    let version = !name.is_empty()
+    for b in std.bytes.of_str(name) { if !(b >= 48 && b <= 57) && b != 46 { version = false } }
+    if name.starts_with(".") { version = false }
+    let scoop = version && std.text.ascii_lower_str(path).contains("\\scoop\\apps\\")
+    if !name.starts_with("app-") && !scoop { return path.clone() }
+    std.text.ascii_lower_str("${folder.before}\\${file.after}")
+}
+
+/// The same ids as YASB 3, so its pins still match.
+pub fn app_id(hwnd: u64, path: str, i: Identity) -> str {
+    if !i.aumid.is_empty() { return "aumid:${i.aumid}" }
+    if !i.folder.is_empty() { return "explorer:${i.folder}" }
+    if path.is_empty() { return "window:$hwnd" }
+    let id = "path:${stable_path(path)}"
+    if !i.arguments.is_empty() { id.push("|${i.arguments}") }
+    id
+}
+pub fn is_bin(id: str) -> bool {
+    let lower = std.text.ascii_lower_str(id)
+    lower.contains("645ff040-5081-101b-9f08-00aa002f954e") || lower.contains("recyclebinfolder")
+}
+
+pub struct Pin { pub id: str, pub title: str, pub path: str, pub shortcut: str }
+
+priv fn parse_pins(text: str) -> Vec<Pin> fails { std.json.Bad } {
+    let out: Vec<Pin> = []
+    let root = std.json.Cursor.new(std.bytes.of_str(text))
+    let apps = root.field("pinned_apps")?
+    let order = root.field("pinned_order")?
+    while order.next_elem()? is .Some(at) {
+        let id = at.as_str()?
+        let known = false
+        for p in out { if p.id == id { known = true } }
+        if known { continue }
+        if apps.get_field(id)? is .Some(app) {
+            out.push(Pin { id: move id, title: app.str_or("title", "")?, path: app.str_or("path", "")?, shortcut: app.str_or("shortcut_path", "")? })
+        }
+    }
+    out
+}
+/// Reads YASB 3's `pins.json` and our own, which has the same form. `None` when it is damaged.
+pub fn read_pins(text: str) -> Option<Vec<Pin>> { (try parse_pins(text)).ok() }
+
+pub fn write_pins(pins: Vec<Pin>) -> str {
+    let apps: Vec<str> = []
+    let order: Vec<str> = []
+    for p in pins {
+        let app = "${yasb.quoted(p.id)}:{\"title\":${yasb.quoted(p.title)}"
+        if !p.path.is_empty() { app.push(",\"path\":${yasb.quoted(p.path)}") }
+        if !p.shortcut.is_empty() { app.push(",\"shortcut_path\":${yasb.quoted(p.shortcut)}") }
+        app.push("}")
+        apps.push(move app)
+        order.push(yasb.quoted(p.id))
+    }
+    "{\"pinned_apps\":{${std.text.join(apps, ",")}},\"pinned_order\":[${std.text.join(order, ",")}]}"
+}
+
+/// The pins with one put at `index` among the others; -1 or too far is the end.
+pub fn place_pin(pins: Vec<Pin>, pin: Pin, index: i64) -> Vec<Pin> {
+    let out: Vec<Pin> = [copy_pin(p) for p in pins if p.id != pin.id]
+    let at = if index < 0 || index.to_u64() > out.len() { out.len() } else { index.to_u64() }
+    let next: Vec<Pin> = []
+    for i in 0..out.len() {
+        if i == at { next.push(copy_pin(pin)) }
+        next.push(copy_pin(out[i]))
+    }
+    if at == out.len() { next.push(copy_pin(pin)) }
+    next
+}
+priv fn copy_pin(p: Pin) -> Pin { Pin { id: p.id.clone(), title: p.title.clone(), path: p.path.clone(), shortcut: p.shortcut.clone() } }
+
+pub struct AppMessage { pub id: str, pub arguments: str, pub index: i64 }
+priv fn parse_message(text: str) -> AppMessage fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    AppMessage { id: c.str_or("id", "")?, arguments: c.str_or("arguments", "")?, index: c.i64_or("index", -1)? }
+}
+/// `{"id":…,"arguments":…,"index":…}`, for an app that can be started. `None` for anything else.
+pub fn app_message(text: str) -> Option<AppMessage> {
+    let m = (try parse_message(text)).ok() ?? return .None
+    if m.id.starts_with("aumid:") || m.id.starts_with("path:") || m.id.starts_with("explorer:") { .Some(m) } else { .None }
+}
+
+/// Exactly `n` numbers with a space between.
+pub fn numbers(text: str, n: u64) -> Option<Vec<i64>> {
+    let out: Vec<i64> = []
+    for word in text.split(" ") { out.push((try std.num.parse_i64(word)).ok() ?? return .None) }
+    if out.len() == n { .Some(out) } else { .None }
+}
+
+/// Asks the shell and the process, so ask once per window.
+pub fn identify(hwnd: u64, path: str) -> Identity needs { Raw } {
+    let none = Identity { aumid: "", folder: "", arguments: "", name: "" }
+    if !(std.os.target() is .Windows) { return none }
+    let data = bytes(65536)
+    let size = Raw.app(hwnd, wide(path), mut data, 65536)
+    let rows = received(data, size)
+    if rows.len() != 1 || rows[0].len() != 4 { return none }
+    let r = rows[0]
+    Identity { aumid: r[0].clone(), folder: r[1].clone(), arguments: r[2].clone(), name: r[3].clone() }
+}
+
+/// `bin`: 0 for any app, 1 for the Recycle Bin when it is empty and 2 when it is not.
+pub fn app_icon(id: str, shortcut: str, path: str, bin: u32) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let data = bytes(65536)
+    let size = Raw.app_icon(wide(id), wide(shortcut), wide(path), bin, 48, mut data, 65536)
+    picture_url(data, size)
+}
+pub fn launch(id: str, shortcut: str, path: str, arguments: str) needs { Raw } {
+    if std.os.target() is .Windows { Raw.launch(wide(id), wide(shortcut), wide(path), wide(arguments)) }
+}
+
+/// Goes up when a window opens, closes, comes to the front or asks for attention.
+pub fn shell_events() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.shell_events() } else { 0 } }
+
+/// Name and path of each folder in Quick Access. Empty until they have been read once.
+pub fn quick_folders() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(65536)
+    let size = Raw.folders(mut data, 65536)
+    received(data, size)
+}
+
+/// Restores a window, minimizes it when it is in front already, or else brings it there.
+pub fn toggle_window(hwnd: u64) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    for w in open_windows() {
+        if w.hwnd != hwnd { continue }
+        // WM_SYSCOMMAND, SC_MINIMIZE
+        if w.active && !w.minimized {
+            if w.minimizable { let _ = Raw.post(hwnd, 0x112, 0xF020, 0) }
+        } else { show_window(hwnd) }
+        return
+    }
+}
+
+pub fn can_peek() -> bool needs { Raw } { if std.os.target() is .Windows { Raw.can_peek() != 0 } else { false } }
+/// Fades every window but this one and the bar's own. 0 ends it.
+pub fn peek(hwnd: u64, keep: Vec<u64>) needs { Raw } {
+    if !(std.os.target() is .Windows) || (hwnd != 0 && !listed(hwnd)) { return }
+    let top = 0u64
+    for w in keep {
+        if w == 0 { continue }
+        if top == 0 { top = w }
+        // DWMWA_EXCLUDED_FROM_PEEK
+        let yes: u32 = 1
+        if hwnd != 0 { let _ = Raw.dwm_set(w, 12, mut yes, 4) }
+    }
+    let _ = Raw.peek(hwnd, top)
+}
+
+/// Draws a live window into one of ours: `into`, `of`, the rectangle, the part shown and the opacity.
+/// The source's width and height, or zeros when there is no picture.
+pub fn thumbnail(id: u32, into: u64, of: u64, at: Vec<i64>) -> (u64, u64) needs { Raw } {
+    if !(std.os.target() is .Windows) || at.len() != 9 { return (0, 0) }
+    let size = Raw.thumbnail(id, into, of, at)
+    (size >> 32, size & 0xFFFF_FFFF)
+}
+pub fn remove_pin(pins: Vec<Pin>, id: str) -> Vec<Pin> { [copy_pin(p) for p in pins if p.id != id] }
+pub fn move_pin(pins: Vec<Pin>, id: str, index: i64) -> Vec<Pin> {
+    for p in pins { if p.id == id { return place_pin(pins, p, index) } }
+    [copy_pin(p) for p in pins]
+}
+/// `C:\Tools\App.exe` is `App`.
+pub fn program_name(path: str) -> str {
+    let file = basename(path)
+    if std.text.ascii_lower_str(file).ends_with(".exe") { file[0..file.len() - 4].clone() } else { file }
+}
+/// Items and bytes in the Recycle Bin.
+pub fn bin_contents() -> Option<(u64, u64)> needs { Raw } {
+    if !(std.os.target() is .Windows) { return .None }
+    match recycle_bin() {
+        .Bin { count, bytes } => .Some((count, bytes))
+        _ => .None
+    }
+}

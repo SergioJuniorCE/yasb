@@ -22,11 +22,19 @@ unsigned yasb_server_check(unsigned, PCWSTR, unsigned, unsigned, unsigned);
 unsigned yasb_server_results(char*, unsigned);
 unsigned yasb_media(char*, unsigned);
 void yasb_media_send(unsigned, long long, PCWSTR);
+unsigned yasb_app(unsigned long long, PCWSTR, char*, unsigned);
+unsigned yasb_app_icon(PCWSTR, PCWSTR, PCWSTR, unsigned, unsigned, BYTE*, unsigned);
+unsigned yasb_shell_events();
+unsigned yasb_flashing(unsigned long long);
+unsigned yasb_folders(char*, unsigned);
+unsigned long long yasb_thumbnail(unsigned, unsigned long long, unsigned long long, const long long*);
+unsigned yasb_peek(unsigned long long, unsigned long long);
 }
 namespace {
 using namespace winrt::Windows::Media;
 char text[262144];
 std::atomic<int> paused = 0;
+bool standing = false;
 
 void expect(bool ok, const char* what) {
     std::printf("%s: %s\n", ok ? "ok" : "FAILED", what);
@@ -45,7 +53,7 @@ bool waitFor(const std::function<bool()>& test) {
 HWND window(const wchar_t* title) {
     WNDCLASSW c{};
     c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
-        if (m == WM_DESTROY) { PostQuitMessage(0); return 0; }
+        if (m == WM_DESTROY) { if (standing) PostQuitMessage(0); return 0; }
         return DefWindowProcW(h, m, w, l);
     };
     c.hInstance = GetModuleHandleW(nullptr);
@@ -82,6 +90,7 @@ SystemMediaTransportControls play(HWND hwnd) {
 int wmain(int argc, wchar_t** argv) {
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     if (argc > 1) {
+        standing = true;
         const bool player = !wcscmp(argv[1], L"--play");
         const HWND hwnd = window(player ? L"Test player" : L"Test window");
         SystemMediaTransportControls controls{nullptr};
@@ -113,6 +122,40 @@ int wmain(int argc, wchar_t** argv) {
     const size_t days = row.rfind('\x1f', row.size() - 2);
     expect(std::atoi(row.c_str() + days + 1) > 0, "its certificate has days left");
     expect(answers.find("8\x1f" "0\x1f" "0\x1f" "0\x1f") != std::string::npos, "a closed port is offline");
+
+    const auto drawn = [](PCWSTR id, unsigned bin) {
+        const unsigned n = yasb_app_icon(id, L"", L"", bin, 48, image, sizeof image);
+        return n > 100 && !std::memcmp(image, "\x89PNG", 4);
+    };
+    expect(drawn(L"path:C:\\Windows\\System32\\notepad.exe", 0), "a pinned program has an icon");
+    expect(drawn(L"path:C:\\Windows\\System32\\mmc.exe|eventvwr.msc", 0), "so has a tool");
+    expect(drawn(L"explorer:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", 0), "and a special folder");
+    expect(drawn(L"", 1) && drawn(L"", 2), "and the Recycle Bin, empty and full");
+    expect(!drawn(L"path:C:\\none.exe", 0) && !drawn(L"window:5", 0), "but nothing else");
+
+    const unsigned before = yasb_shell_events();
+    pump(500);
+    const HWND first = window(L"First"), second = window(L"Second");
+    const auto number = [](HWND h) { return (unsigned long long)(reinterpret_cast<uintptr_t>(h)); };
+    expect(waitFor([&] { return yasb_shell_events() != before; }), "the shell reports new windows");
+    const std::string app(text, yasb_app(number(first), L"C:\\Windows\\explorer.exe", text, sizeof text));
+    std::printf("app: %s\n", app.c_str());
+    expect(std::count(app.begin(), app.end(), '\x1f') == 4 && app.find("Windows Explorer") != std::string::npos, "a program has a name");
+    FLASHWINFO flash{sizeof flash, first, FLASHW_ALL, 3, 0};
+    FlashWindowEx(&flash);
+    std::printf("flashing: %s\n", waitFor([&] { return yasb_flashing(number(first)) != 0; }) ? "seen" : "not seen");
+    const long long at[] = {0, 0, 200, 100, 0, 0, 10000, 10000, 255};
+    const auto size = yasb_thumbnail(1, number(first), number(second), at);
+    expect((size >> 32) > 100 && (size & 0xffffffff) > 100, "a window is drawn into another");
+    expect(!yasb_thumbnail(1, number(first), 0, at) && !yasb_thumbnail(1, number(GetDesktopWindow()), number(second), at), "and removed, and only into our own");
+    std::printf("peek: %u\n", yasb_peek(number(second), number(first)));
+    yasb_peek(0, 0);
+    yasb_folders(text, sizeof text);
+    waitFor([] { return yasb_folders(text, sizeof text) != 0; });
+    std::printf("folders: %s\n", std::string(text, yasb_folders(text, sizeof text)).c_str());
+    DestroyWindow(first);
+    DestroyWindow(second);
+    pump(200);
 
     yasb_gpu(text, sizeof text);
     pump(2500);

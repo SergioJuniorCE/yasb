@@ -1,7 +1,8 @@
 /// Media, graphics, servers, windows, the power menu and the GitHub sign-in.
 namespace yasb.qml
 
-priv struct Icon { hwnd: u64, path: str, url: str, used: u64 }
+/// `next` is the round to draw it again in; 0 for never.
+priv struct Icon { hwnd: u64, path: str, url: str, used: u64, next: u64 }
 
 priv struct Apps {
     home: str = ""
@@ -15,6 +16,7 @@ priv struct Apps {
     media: str = ""
     art: u32 = 0
     gpus: str = ""
+    taskbar: Taskbar = Taskbar {}
 }
 
 priv fn apps_at(home: str) -> Apps needs { std.sys.Env } {
@@ -25,14 +27,22 @@ priv fn apps_at(home: str) -> Apps needs { std.sys.Env } {
     Apps { home: home.clone(), vault: move vault }
 }
 
-/// Icons are drawn once per window or program.
+/// Icons are drawn once per program. A window's is drawn again soon after it opens, as some set theirs late,
+/// and then every half minute.
 priv fn cached_icon(mut a: Apps, hwnd: u64, path: str) -> str needs { yasb.win.Raw } {
     let round = a.round
     for i in mut a.icons {
-        if i.hwnd == hwnd && i.path == path { i.used = round; return i.url.clone() }
+        if i.hwnd != hwnd || i.path != path { continue }
+        i.used = round
+        if i.next != 0 && round >= i.next {
+            i.next = round + 60
+            let again = yasb.win.icon_url(hwnd, path)
+            if !again.is_empty() { i.url = move again }
+        }
+        return i.url.clone()
     }
     let url = yasb.win.icon_url(hwnd, path)
-    a.icons.push(Icon { hwnd, path: path.clone(), url: url.clone(), used: round })
+    a.icons.push(Icon { hwnd, path: path.clone(), url: url.clone(), used: round, next: if hwnd == 0 { 0 } else { round + 4 } })
     url
 }
 
@@ -42,11 +52,13 @@ priv fn publish(key: str, mut last: str, move now: str) needs { qt.Host } {
     if qt.json(key, now) { last = move now }
 }
 
-priv fn publish_windows(mut a: Apps) needs { yasb.win.Raw, qt.Host } {
+/// `apps` also finds the app each window belongs to.
+priv fn publish_windows(mut a: Apps, apps: bool) needs { yasb.win.Raw, qt.Host } {
     let rows: Vec<str> = []
     for w in yasb.win.open_windows() {
-        let icon = cached_icon(mut a, w.hwnd, w.path)
-        rows.push(yasb.win.window_json(w, icon))
+        let of: (str, u64) = if apps { known(mut a.taskbar, w) } else { ("", 0u64) }
+        let icon = window_icon(mut a, w, of.0)
+        rows.push(yasb.win.window_json(w, icon, of.0, of.1))
     }
     publish("windows", mut a.windows, "[${std.text.join(rows, ",")}]")
 }
@@ -77,16 +89,22 @@ priv fn publish_token(a: Apps) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
     qt.text("githubToken", token)
 }
 
-priv fn publish_apps(mut a: Apps, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
     if reload {
         if enabled(s, .Github) { publish_token(a) }
         if enabled(s, .PowerMenu) { let _ = qt.json("user", yasb.win.user_json(yasb.win.user_rows())) }
-        if enabled(s, .GlazewmWorkspaces) { publish_monitors(s) }
+        if enabled(s, .GlazewmWorkspaces) || enabled(s, .Taskbar) { publish_monitors(s) }
+    }
+    if enabled(s, .Taskbar) {
+        // Look at once when Windows says something changed
+        let events = yasb.win.shell_events()
+        if events != a.taskbar.events { a.taskbar.events = events; a.due = 0 }
     }
     if reload || now >= a.due {
         a.due = now + 500
         a.round += 1
-        if enabled(s, .WindowSwitcher) || enabled(s, .GlazewmWorkspaces) { publish_windows(mut a) }
+        if enabled(s, .WindowSwitcher) || enabled(s, .GlazewmWorkspaces) || enabled(s, .Taskbar) { publish_windows(mut a, enabled(s, .Taskbar)) }
+        if enabled(s, .Taskbar) { publish_taskbar(mut a, mut s.log, now) }
         if enabled(s, .Media) { publish_media(mut a) }
         if enabled(s, .ServerMonitor) {
             let rows = yasb.win.server_rows()
@@ -98,7 +116,7 @@ priv fn publish_apps(mut a: Apps, s: yasb.runtime.State, now: u64, reload: bool)
         if enabled(s, .Gpu) { publish("gpus", mut a.gpus, yasb.win.gpu_json(yasb.win.gpu_rows())) }
         // Icons of closed windows, a minute after they were last asked for
         let round = a.round
-        a.icons = [Icon { hwnd: i.hwnd, path: i.path.clone(), url: i.url.clone(), used: i.used } for i in a.icons if i.used + 120 > round]
+        a.icons = [Icon { hwnd: i.hwnd, path: i.path.clone(), url: i.url.clone(), used: i.used, next: i.next } for i in a.icons if i.used + 120 > round]
     }
 }
 
@@ -119,6 +137,7 @@ priv fn app_event(mut a: Apps, mut s: yasb.runtime.State, message: str, now: u64
     }
     let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
     let rest = cmd.after.clone()
+    if taskbar_event(mut a, mut s, cmd.before, rest, now) { return true }
     match cmd.before {
         "power" => {
             if enabled(s, .PowerMenu) {
@@ -145,7 +164,7 @@ priv fn app_event(mut a: Apps, mut s: yasb.runtime.State, message: str, now: u64
         }
         "window-switch" | "window-close" => {
             let hwnd = (try std.num.parse_u64(rest)).ok() ?? return true
-            if enabled(s, .WindowSwitcher) {
+            if shows_windows(s) {
                 if cmd.before == "window-close" { yasb.win.close_window(hwnd) } else { yasb.win.show_window(hwnd) }
                 a.due = now + 100
             }

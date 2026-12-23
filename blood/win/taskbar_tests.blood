@@ -1,0 +1,62 @@
+namespace yasb.win
+
+priv fn who(aumid: str, folder: str, arguments: str) -> Identity {
+    Identity { aumid: aumid.clone(), folder: folder.clone(), arguments: arguments.clone(), name: "" }
+}
+
+test "an app's id is YASB 3's" {
+    assert app_id(5, "C:\\a.exe", who("Mozilla.Firefox", "C:\\x", "")) == "aumid:Mozilla.Firefox"
+    assert app_id(5, "C:\\Windows\\explorer.exe", who("", "::{645FF040-5081-101B-9F08-00AA002F954E}", "")) == "explorer:::{645FF040-5081-101B-9F08-00AA002F954E}"
+    assert app_id(5, "C:\\Windows\\System32\\mmc.exe", who("", "", "eventvwr.msc")) == "path:C:\\Windows\\System32\\mmc.exe|eventvwr.msc"
+    assert app_id(5, "", who("", "", "")) == "window:5"
+}
+
+test "a versioned folder does not change an app's id" {
+    assert stable_path("C:\\Users\\Me\\Discord\\app-1.0.9\\Discord.exe") == "c:\\users\\me\\discord\\discord.exe"
+    assert stable_path("D:\\Scoop\\apps\\Foo\\1.2.3\\Foo.exe") == "d:\\scoop\\apps\\foo\\foo.exe"
+    assert stable_path("D:\\Games\\1.2.3\\Foo.exe") == "D:\\Games\\1.2.3\\Foo.exe"
+    assert stable_path("Foo.exe") == "Foo.exe" && stable_path("") == ""
+}
+
+test "pins from YASB 3 are read in order and written back" {
+    let old = "{\"pinned_apps\":{\"path:C:\\\\b.exe\":{\"title\":\"B \\\"x\\\"\"},\"aumid:A\":{\"title\":\"A\",\"shortcut_path\":\"C:\\\\a.lnk\"},\"aumid:Lost\":{}},"
+    let .Some(pins) = read_pins("$old\"pinned_order\":[\"aumid:A\",\"path:C:\\\\b.exe\",\"aumid:Gone\",\"aumid:A\"]}") else { assert false; return }
+    assert pins.len() == 2 && pins[0].id == "aumid:A" && pins[0].shortcut == "C:\\a.lnk" && pins[1].title == "B \"x\""
+    let .Some(again) = read_pins(write_pins(pins)) else { assert false; return }
+    assert again.len() == 2 && again[1].id == "path:C:\\b.exe" && again[1].title == "B \"x\"" && again[0].shortcut == "C:\\a.lnk"
+    assert read_pins("{") is .None && read_pins("{}") is .None
+}
+
+priv fn pin(id: str) -> Pin { Pin { id: id.clone(), title: "", path: "", shortcut: "" } }
+priv fn ids(pins: Vec<Pin>) -> str { std.text.join([p.id.clone() for p in pins], "") }
+
+test "a pin goes where it is dropped" {
+    let pins: Vec<Pin> = [pin("a"), pin("b"), pin("c")]
+    assert ids(place_pin(pins, pin("a"), 2)) == "bca"
+    assert ids(place_pin(pins, pin("c"), 0)) == "cab"
+    assert ids(place_pin(pins, pin("d"), 1)) == "adbc"
+    assert ids(place_pin(pins, pin("b"), -1)) == "acb" && ids(place_pin(pins, pin("d"), 99)) == "abcd"
+    assert ids(place_pin([], pin("d"), 0)) == "d"
+}
+
+test "only apps that can be started are" {
+    let .Some(m) = app_message("{\"id\":\"path:C:\\\\a b.exe\",\"arguments\":\"-n\"}") else { assert false; return }
+    assert m.id == "path:C:\\a b.exe" && m.arguments == "-n" && m.index == -1
+    assert app_message("{\"id\":\"window:5\"}") is .None && app_message("{}") is .None && app_message("x") is .None
+}
+
+test "tool windows, dialogs and the shell have no button" {
+    assert has_button(0x100, false, "Notepad", "notepad.exe")
+    assert !has_button(0x80, false, "Notepad", "notepad.exe")
+    assert !has_button(0, true, "Notepad", "notepad.exe") && has_button(0x40000, true, "Notepad", "notepad.exe")
+    assert !has_button(0x0800_0000, false, "Notepad", "notepad.exe")
+    assert !has_button(0, false, "Shell_TrayWnd", "explorer.exe")
+    assert !has_button(0, false, "ApplicationFrameWindow", "ApplicationFrameHost.exe")
+    assert has_button(0x100, false, "ApplicationFrameWindow", "ApplicationFrameHost.exe")
+}
+
+test "numbers in a message are all there or refused" {
+    let .Some(n) = numbers("1 -2 3", 3) else { assert false; return }
+    assert n[1] == -2
+    assert numbers("1 2", 3) is .None && numbers("1 x 3", 3) is .None && numbers("", 0) is .None
+}

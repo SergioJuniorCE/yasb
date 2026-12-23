@@ -27,6 +27,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "GlazewmWorkspaces" }
             yasb.Placed { slot: .End, widget: "PowerMenu" }
             yasb.Placed { slot: .End, widget: "WindowSwitcher" }
+            yasb.Placed { slot: .End, widget: "Taskbar" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -72,10 +73,15 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let song: Vec<str> = ["Player.exe", "Player", "Player", "Song", "Band", "Album", "1", "0", "1", "1", "1", "1", "1", "1", "0", "2", "30000", "0", "120000", "1000", "3"]
     let _ = qt.json("media", yasb.win.media_json(yasb.win.records("${std.text.join(song, part)}$part\u{1e}")))
     let _ = qt.json("gpus", yasb.win.gpu_json(yasb.win.records("Test GPU\u{1f}4200\u{1f}8589934592\u{1f}2147483648\u{1f}0\u{1f}0\u{1f}61\u{1f}30\u{1f}75500\u{1f}\u{1e}")))
-    let front = yasb.win.OpenWindow { hwnd: 11, pid: 1, title: "First", class: "A", path: "C:\\a.exe", active: true, minimized: false, cloaked: false }
-    let behind = yasb.win.OpenWindow { hwnd: 12, pid: 2, title: "Second", class: "B", path: "C:\\b.exe", active: false, minimized: true, cloaked: false }
-    let away = yasb.win.OpenWindow { hwnd: 13, pid: 3, title: "Away", class: "C", path: "C:\\c.exe", active: false, minimized: false, cloaked: true }
-    let _ = qt.json("windows", "[${yasb.win.window_json(front, pixel)},${yasb.win.window_json(behind, pixel)},${yasb.win.window_json(away, "")}]")
+    let front = yasb.win.OpenWindow { hwnd: 11, pid: 1, title: "First", class: "A", path: "C:\\a.exe", active: true, monitor: 65537 }
+    let behind = yasb.win.OpenWindow { hwnd: 12, pid: 2, title: "Second", class: "B", path: "C:\\b.exe", minimized: true, monitor: 7 }
+    let away = yasb.win.OpenWindow { hwnd: 13, pid: 3, title: "Away", class: "C", path: "C:\\c.exe", cloaked: true, minimizable: false }
+    let _ = qt.json("windows", "[${yasb.win.window_json(front, pixel, "path:C:\\a.exe", 3)},${yasb.win.window_json(behind, pixel, "aumid:B", 2)},${yasb.win.window_json(away, "", "path:C:\\c.exe", 1)}]")
+    let _ = qt.json("pins", "[{\"id\":\"aumid:B\",\"name\":\"Bee\",\"icon\":\"$pixel\"},{\"id\":\"aumid:WindowsTerminal\",\"name\":\"Terminal\",\"icon\":\"\"}]")
+    let _ = qt.json("appNames", "{\"path:C:\\\\a.exe\":\"Editor\"}")
+    let _ = qt.json("quickFolders", "{\"icon\":\"\",\"folders\":[{\"name\":\"Docs\",\"path\":\"C:\\\\Docs\",\"icon\":\"\"}]}")
+    let terminal = "{ // comment\n \"profiles\": { \"defaults\": {\"icon\": \"a//b.png\"}, \"list\": [ {\"guid\": \"{1}\", \"name\": \"Shell\"}, {\"guid\": \"{2}\", \"hidden\": true}, ] } }"
+    let _ = qt.json("terminals", "{\"aumid:WindowsTerminal\":{\"folder\":\"C:/T\",\"settings\":${yasb.quoted(terminal)}}}")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..30u64 {

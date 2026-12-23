@@ -1,0 +1,261 @@
+/// Pinned apps, app identities, jump lists' data, live thumbnails and Peek.
+namespace yasb.qml
+
+/// A window seen before. The shell is asked about its app once.
+priv struct Known { hwnd: u64, pid: u32, id: str, name: str, path: str, opened: u64, seen: u64 }
+priv struct Picture { id: u32, width: u64, height: u64 }
+
+priv struct Taskbar {
+    known: Vec<Known> = []
+    opened: u64 = 0
+    pins: Vec<yasb.win.Pin> = []
+    loaded: bool = false
+    events: u32 = 0
+    slow: u64 = 0
+    folders_due: u64 = 0
+    /// 1 for an empty Recycle Bin, 2 for a full one
+    bin: u32 = 1
+    pins_sent: str = ""
+    names_sent: str = ""
+    folders_sent: str = ""
+    terminals_sent: str = ""
+    pictures: Vec<Picture> = []
+}
+
+priv fn shows_windows(s: yasb.runtime.State) -> bool { enabled(s, .Taskbar) || enabled(s, .WindowSwitcher) }
+
+/// An app's icon, kept like a window's. No window has the number it is kept under.
+priv fn app_icon(mut a: Apps, id: str, shortcut: str, path: str, bin: u32) -> str needs { yasb.win.Raw } {
+    let round = a.round
+    let key = 0xFFFF_FFFF_FFFF_FFF0 + bin.to_u64()
+    for i in mut a.icons {
+        if i.hwnd == key && i.path == id { i.used = round; return i.url.clone() }
+    }
+    let url = yasb.win.app_icon(id, shortcut, path, bin)
+    a.icons.push(Icon { hwnd: key, path: id.clone(), url: url.clone(), used: round, next: 0 })
+    url
+}
+
+/// The app id of a window and its place in the order windows opened.
+priv fn known(mut t: Taskbar, w: yasb.win.OpenWindow) -> (str, u64) needs { yasb.win.Raw } {
+    let round = t.slow
+    for k in mut t.known {
+        // Windows reuses window numbers
+        if k.hwnd == w.hwnd && k.pid == w.pid { k.seen = round; return (k.id.clone(), k.opened) }
+    }
+    let i = yasb.win.identify(w.hwnd, w.path)
+    let id = yasb.win.app_id(w.hwnd, w.path, i)
+    t.opened += 1
+    let opened = t.opened
+    t.known.push(Known { hwnd: w.hwnd, pid: w.pid, id: id.clone(), name: i.name.clone(), path: w.path.clone(), opened, seen: round })
+    (id, opened)
+}
+
+/// A Store app's window belongs to ApplicationFrameHost.exe, whose icon says nothing.
+priv fn window_icon(mut a: Apps, w: yasb.win.OpenWindow, id: str) -> str needs { yasb.win.Raw } {
+    if id.starts_with("aumid:") && w.class == "ApplicationFrameWindow" {
+        let own = app_icon(mut a, id, "", "", 0)
+        if !own.is_empty() { return own }
+    }
+    cached_icon(mut a, w.hwnd, w.path)
+}
+
+priv fn load_pins(mut a: Apps, mut log: yasb.home.Log) needs { std.sys.Fs, std.sys.Env } {
+    if a.taskbar.loaded { return }
+    a.taskbar.loaded = true
+    if a.vault.is_empty() { return }
+    // The Python version's pins are where ours start. Its file is only read
+    let ours = "${a.vault}/taskbar.json"
+    let first = yasb.home.read_file(ours)
+    let theirs = match std.sys.Env.var("LOCALAPPDATA") { .Some(d) => "$d/YASB/services/taskbar/pins.json", .None => "" }
+    let text = if first is .Some(t) { t.clone() } else { yasb.home.read_file(theirs) ?? return }
+    match yasb.win.read_pins(text) {
+        .Some(pins) => a.taskbar.pins = move pins
+        .None => log.say("Could not read the pinned apps")
+    }
+}
+priv fn save_pins(a: Apps, mut log: yasb.home.Log) needs { std.sys.Fs } {
+    if a.vault.is_empty() { return }
+    let text = yasb.win.write_pins(a.taskbar.pins)
+    if !(try std.sys.Fs.make_dir_all(a.vault)).is_ok() || !(try std.sys.Fs.write_atomic("${a.vault}/taskbar.json", std.bytes.of_str(text))).is_ok() {
+        log.say("Could not save the pinned apps")
+    }
+}
+
+priv fn publish_pins(mut a: Apps) needs { yasb.win.Raw, qt.Host } {
+    let rows: Vec<str> = []
+    for i in 0..a.taskbar.pins.len() {
+        let id = a.taskbar.pins[i].id.clone()
+        let title = a.taskbar.pins[i].title.clone()
+        let shortcut = a.taskbar.pins[i].shortcut.clone()
+        let path = a.taskbar.pins[i].path.clone()
+        let bin = if yasb.win.is_bin(id) { a.taskbar.bin } else { 0 }
+        let icon = app_icon(mut a, id, shortcut, path, bin)
+        rows.push("{\"id\":${yasb.quoted(id)},\"name\":${yasb.quoted(title)},\"icon\":${yasb.quoted(icon)}}")
+    }
+    publish("pins", mut a.taskbar.pins_sent, "[${std.text.join(rows, ",")}]")
+}
+
+priv fn publish_names(mut a: Apps) needs { qt.Host } {
+    let rows: Vec<str> = []
+    let done: Vec<str> = []
+    for k in a.taskbar.known {
+        let again = k.name.is_empty()
+        for d in done { if d == k.id { again = true } }
+        if again { continue }
+        done.push(k.id.clone())
+        rows.push("${yasb.quoted(k.id)}:${yasb.quoted(k.name)}")
+    }
+    publish("appNames", mut a.taskbar.names_sent, "{${std.text.join(rows, ",")}}")
+}
+
+priv fn app_ids(t: Taskbar) -> Vec<str> {
+    let out: Vec<str> = [k.id.clone() for k in t.known]
+    for p in t.pins { out.push(p.id.clone()) }
+    out
+}
+
+/// Where Windows Terminal keeps the settings of the install an id names.
+pub fn terminal_folder(id: str) -> str {
+    let lower = std.text.ascii_lower_str(id)
+    if !lower.contains("windowsterminal") { return "" }
+    if lower.starts_with("path:") && lower.contains("windowsterminal.exe") { return "Microsoft/Windows Terminal" }
+    if lower.contains("windowsterminalpre") { return "Packages/Microsoft.WindowsTerminalPreview_8wekyb3d8bbwe/LocalState" }
+    "Packages/Microsoft.WindowsTerminal_8wekyb3d8bbwe/LocalState"
+}
+
+/// What the menus of File Explorer, Windows Terminal and the Recycle Bin list.
+priv fn publish_menus(mut a: Apps) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
+    let local = match std.sys.Env.var("LOCALAPPDATA") { .Some(d) => d.replace("\\", "/"), .None => "" }
+    let explorer = false
+    let bin = false
+    let terminals: Vec<str> = []
+    let ids = app_ids(a.taskbar)
+    for i in 0..ids.len() {
+        let id = ids[i]
+        if yasb.win.is_bin(id) { bin = true } else if std.text.ascii_lower_str(id).contains("explorer") { explorer = true }
+        let part = terminal_folder(id)
+        if part.is_empty() { continue }
+        let again = false
+        for j in 0..i { if ids[j] == id { again = true } }
+        if again { continue }
+        let folder = "$local/$part"
+        let text = yasb.home.read_file("$folder/settings.json") ?? continue
+        terminals.push("${yasb.quoted(id)}:{\"folder\":${yasb.quoted(folder)},\"settings\":${yasb.quoted(text)}}")
+    }
+    publish("terminals", mut a.taskbar.terminals_sent, "{${std.text.join(terminals, ",")}}")
+    if bin {
+        if yasb.win.bin_contents() is .Some(b) {
+            a.taskbar.bin = if b.0 > 0 { 2 } else { 1 }
+            let _ = qt.json("bin", "{\"count\":${b.0},\"bytes\":${b.1}}")
+        }
+    }
+    if explorer {
+        let rows: Vec<str> = []
+        for r in yasb.win.quick_folders() {
+            if r.len() != 2 { continue }
+            let icon = app_icon(mut a, "explorer:${r[1]}", "", "", 0)
+            rows.push("{\"name\":${yasb.quoted(r[0])},\"path\":${yasb.quoted(r[1])},\"icon\":${yasb.quoted(icon)}}")
+        }
+        let own = app_icon(mut a, "explorer:::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "", "", 0)
+        publish("quickFolders", mut a.taskbar.folders_sent, "{\"icon\":${yasb.quoted(own)},\"folders\":[${std.text.join(rows, ",")}]}")
+    }
+}
+
+/// Run with each look at the windows, after they are published.
+priv fn publish_taskbar(mut a: Apps, mut log: yasb.home.Log, now: u64) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
+    load_pins(mut a, mut log)
+    if a.taskbar.pins_sent.is_empty() { qt.boolean("canPeek", yasb.win.can_peek()) }
+    if now >= a.taskbar.slow {
+        // Forget closed windows
+        let seen = a.taskbar.slow
+        a.taskbar.known = [Known { hwnd: k.hwnd, pid: k.pid, id: k.id.clone(), name: k.name.clone(), path: k.path.clone(), opened: k.opened, seen: k.seen } for k in a.taskbar.known if k.seen == seen]
+        a.taskbar.slow = now + 3000
+        publish_menus(mut a)
+    }
+    publish_names(mut a)
+    publish_pins(mut a)
+}
+
+priv fn publish_pictures(t: Taskbar) needs { qt.Host } {
+    let _ = qt.json("thumbnails", "{${std.text.join(["\"${p.id}\":[${p.width},${p.height}]" for p in t.pictures], ",")}}")
+}
+
+/// `n`: the picture's id, our window, the window shown, then what `yasb.win.thumbnail` takes.
+priv fn draw_picture(mut t: Taskbar, n: Vec<i64>) needs { yasb.win.Raw, qt.Host } {
+    if n[0] < 1 || n[1] < 0 || n[2] < 0 { return }
+    let id = n[0].to_u32()
+    let size = yasb.win.thumbnail(id, n[1].to_u64(), n[2].to_u64(), [n[i] for i in 3..12])
+    for p in mut t.pictures {
+        if p.id != id { continue }
+        if p.width == size.0 && p.height == size.1 { return }
+        p.width = size.0
+        p.height = size.1
+        publish_pictures(t)
+        return
+    }
+    t.pictures.push(Picture { id, width: size.0, height: size.1 })
+    publish_pictures(t)
+}
+
+priv fn pin_app(mut a: Apps, m: yasb.win.AppMessage) {
+    for p in a.taskbar.pins { if p.id == m.id { return } }
+    for k in a.taskbar.known {
+        if k.id != m.id { continue }
+        let title = if k.name.is_empty() { yasb.win.program_name(k.path) } else { k.name.clone() }
+        let path = if k.id.starts_with("explorer:") { "" } else { k.path.clone() }
+        a.taskbar.pins = yasb.win.place_pin(a.taskbar.pins, yasb.win.Pin { id: k.id.clone(), title: move title, path: move path, shortcut: "" }, m.index)
+        return
+    }
+}
+
+/// Whether the message was one of the taskbar's.
+priv fn taskbar_event(mut a: Apps, mut s: yasb.runtime.State, name: str, rest: str, now: u64) -> bool needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    if name == "thumbnail" {
+        if shows_windows(s) { if yasb.win.numbers(rest, 12) is .Some(n) { draw_picture(mut a.taskbar, n) } }
+        return true
+    }
+    if name == "thumbnail-off" {
+        if (try std.num.parse_u64(rest)).ok() is .Some(id) {
+            let _ = yasb.win.thumbnail(id.to_u32(), 0, 0, [0i64 for _ in 0..9u64])
+            a.taskbar.pictures = [Picture { id: p.id, width: p.width, height: p.height } for p in a.taskbar.pictures if p.id.to_u64() != id]
+        }
+        return true
+    }
+    if !name.starts_with("taskbar-") { return false }
+    if !enabled(s, .Taskbar) { return true }
+    if name == "taskbar-peek" {
+        if yasb.win.numbers(rest, 3) is .Some(n) {
+            if n[0] >= 0 && n[1] >= 0 && n[2] >= 0 { yasb.win.peek(n[0].to_u64(), [n[1].to_u64(), n[2].to_u64()]) }
+        }
+        return true
+    }
+    a.due = now + 100
+    if name == "taskbar-toggle" {
+        if (try std.num.parse_u64(rest)).ok() is .Some(hwnd) { yasb.win.toggle_window(hwnd) }
+        return true
+    }
+    let m = yasb.win.app_message(rest) ?? return true
+    if name == "taskbar-launch" {
+        let shortcut = ""
+        let path = ""
+        for k in a.taskbar.known { if k.id == m.id { path = k.path.clone() } }
+        for p in a.taskbar.pins {
+            if p.id != m.id { continue }
+            shortcut = p.shortcut.clone()
+            if path.is_empty() { path = p.path.clone() }
+        }
+        yasb.win.launch(m.id, shortcut, path, m.arguments)
+        return true
+    }
+    match name {
+        "taskbar-pin" => pin_app(mut a, m)
+        "taskbar-unpin" => a.taskbar.pins = yasb.win.remove_pin(a.taskbar.pins, m.id)
+        "taskbar-move" => a.taskbar.pins = yasb.win.move_pin(a.taskbar.pins, m.id, m.index)
+        _ => return true
+    }
+    // QML has shown the change already, so what was sent last no longer says what it has
+    a.taskbar.pins_sent = ""
+    save_pins(a, mut s.log)
+    true
+}

@@ -6,7 +6,7 @@ namespace yasb
 pub enum Kind {
     Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin, PowerPlan, Volume, Microphone
     // These have a face only in the Qt build
-    Gpu, Media, Weather, Github, ServerMonitor, GlazewmWorkspaces, PowerMenu, WindowSwitcher
+    Gpu, Media, Weather, Github, ServerMonitor, GlazewmWorkspaces, PowerMenu, WindowSwitcher, Taskbar
 }
 
 pub fn kind_of(name: str) -> Option<Kind> {
@@ -31,6 +31,7 @@ pub fn kind_of(name: str) -> Option<Kind> {
         "glazewmworkspaces" => .Some(.GlazewmWorkspaces)
         "powermenu" => .Some(.PowerMenu)
         "windowswitcher" => .Some(.WindowSwitcher)
+        "taskbar" => .Some(.Taskbar)
         _ => .None
     }
 }

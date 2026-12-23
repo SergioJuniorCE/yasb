@@ -10,6 +10,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace Native -Name Win -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string cls, string title);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -48,6 +49,14 @@ function WorkTop { [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Top }
 Yasbc --version | Out-Null
 Yasbc readings | Out-Null
 Yasbc monitor-info | Out-Null
+
+# A pin of YASB 3's, which the taskbar starts from
+if ($Player) {
+    $pins = Join-Path $env:LOCALAPPDATA 'YASB\services\taskbar\pins.json'
+    New-Item -ItemType Directory -Force (Split-Path $pins) | Out-Null
+    $id = "path:$env:SystemRoot\System32\notepad.exe"
+    @{ pinned_apps = @{ $id = @{ title = 'Notepad' } }; pinned_order = @($id) } | ConvertTo-Json -Depth 4 | Set-Content $pins
+}
 
 $before = WorkTop
 $bar = Start-Process "$Bin/yasb.exe" -PassThru
@@ -175,6 +184,58 @@ bars:
                     $now -ne 0 -and $now -ne $front -and $ownerId -ne $bar.Id
                 }
             }
+        }
+        if ($Player) {
+            Set-Content $config @"
+bars:
+  popup:
+    always_on_top: true
+    length: auto
+    widgets: { center: [Taskbar] }
+"@
+            $number++
+            Wait-For 'the taskbar is visible' { [Native.Win]::IsWindowVisible((Bar $number)) }
+            Start-Sleep 2
+            Shot 'taskbar'
+            $rect = Rect (Bar $number)
+            Write-Host "taskbar at $($rect.L),$($rect.T) to $($rect.R),$($rect.B)"
+            function Notepad { Get-Process notepad -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1 }
+            function Press {
+                [Native.Win]::SetCursorPos((Rect (Bar $number)).L + 22, ($rect.T + $rect.B) / 2) | Out-Null
+                Start-Sleep -Milliseconds 200
+                [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+                [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            }
+            function Leave { [Native.Win]::SetCursorPos($rect.L + 200, $rect.B + 500) | Out-Null; Start-Sleep 1 }
+            if (Notepad) { throw 'Notepad was open already' }
+            Press
+            Wait-For 'the pinned app starts' { Notepad }
+            Leave
+            $window = (Notepad).MainWindowHandle
+            Wait-For 'and is in front' { [Native.Win]::GetForegroundWindow() -eq $window }
+            Shot 'taskbar-started'
+            Press
+            Wait-For 'a click minimizes it' { [Native.Win]::IsIconic($window) }
+            Leave
+            Press
+            Wait-For 'another brings it back' { -not [Native.Win]::IsIconic($window) -and [Native.Win]::GetForegroundWindow() -eq $window }
+            Leave
+            [Native.Win]::SetCursorPos((Rect (Bar $number)).L + 22, ($rect.T + $rect.B) / 2) | Out-Null
+            Wait-For 'resting on the button shows its window' {
+                [Native.Win]::IsWindowVisible([Native.Win]::FindWindowW([NullString]::Value, 'Window previews'))
+            }
+            Start-Sleep 1
+            Shot 'taskbar-preview'
+            Leave
+            [Native.Win]::SetCursorPos((Rect (Bar $number)).L + 22, ($rect.T + $rect.B) / 2) | Out-Null
+            Start-Sleep -Milliseconds 100
+            [Native.Win]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero)
+            [Native.Win]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+            Start-Sleep 1
+            Shot 'taskbar-menu'
+            [Windows.Forms.SendKeys]::SendWait('{ESC}')
+            Leave
+            (Notepad).Kill()
         }
         $helpers | ForEach-Object { $_.Kill() }
     }

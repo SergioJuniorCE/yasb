@@ -1,21 +1,15 @@
 // The account, power commands, window icons and the encrypted GitHub sign-in.
-#include "common.h"
+#include "image.h"
 #define SECURITY_WIN32
 #include <security.h>
 #include <dpapi.h>
 #include <powrprof.h>
 #include <sddl.h>
 #include <shellapi.h>
-#include <wincodec.h>
-#include <wrl/client.h>
-#include <vector>
 #pragma comment(lib, "secur32")
 #pragma comment(lib, "crypt32")
-#pragma comment(lib, "windowscodecs")
 
 namespace {
-using Microsoft::WRL::ComPtr;
-
 std::wstring accountName(EXTENDED_NAME_FORMAT format) {
     wchar_t name[512];
     ULONG size = _countof(name);
@@ -90,41 +84,6 @@ bool sleep() {
     return SetSuspendState(FALSE, TRUE, FALSE);
 }
 
-std::vector<BYTE> png(HICON icon, unsigned size) {
-    std::vector<BYTE> out;
-    ComPtr<IWICImagingFactory> api;
-    ComPtr<IWICBitmap> bitmap;
-    ComPtr<IWICBitmapScaler> scaled;
-    ComPtr<IStream> stream;
-    ComPtr<IWICBitmapEncoder> encoder;
-    ComPtr<IWICBitmapFrameEncode> frame;
-    UINT w = 0, h = 0;
-    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&api))) ||
-        FAILED(api->CreateBitmapFromHICON(icon, &bitmap)) || FAILED(bitmap->GetSize(&w, &h)) || !w || !h ||
-        FAILED(api->CreateBitmapScaler(&scaled))) return out;
-    w = w < size ? w : size;
-    h = h < size ? h : size;
-    if (FAILED(scaled->Initialize(bitmap.Get(), w, h, WICBitmapInterpolationModeFant)) ||
-        FAILED(CreateStreamOnHGlobal(nullptr, TRUE, &stream)) ||
-        FAILED(api->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) ||
-        FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) ||
-        FAILED(encoder->CreateNewFrame(&frame, nullptr)) || FAILED(frame->Initialize(nullptr)) ||
-        FAILED(frame->SetSize(w, h)) || FAILED(frame->SetPixelFormat(&format)) ||
-        FAILED(frame->WriteSource(scaled.Get(), nullptr)) || FAILED(frame->Commit()) || FAILED(encoder->Commit())) return out;
-    STATSTG stat{};
-    HGLOBAL memory = nullptr;
-    if (FAILED(stream->Stat(&stat, STATFLAG_NONAME)) || FAILED(GetHGlobalFromStream(stream.Get(), &memory))) return out;
-    if (const auto* bytes = static_cast<BYTE*>(GlobalLock(memory))) {
-        out.assign(bytes, bytes + stat.cbSize.QuadPart);
-        GlobalUnlock(memory);
-    }
-    return out;
-}
-struct Apartment {
-    HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    ~Apartment() { if (SUCCEEDED(result)) CoUninitialize(); }
-};
 } // namespace
 
 extern "C" unsigned yasb_user(char* out, unsigned cap) {
@@ -163,7 +122,7 @@ extern "C" unsigned yasb_power(unsigned action) {
 
 // The window's own icon, or its program's, as a PNG no larger than `size`.
 extern "C" unsigned yasb_icon(unsigned long long window, PCWSTR path, unsigned size, BYTE* out, unsigned cap) {
-    Apartment apartment;
+    yasb::Apartment apartment;
     const HWND hwnd = reinterpret_cast<HWND>(window);
     DWORD_PTR icon = 0;
     if (hwnd) {
@@ -172,11 +131,11 @@ extern "C" unsigned yasb_icon(unsigned long long window, PCWSTR path, unsigned s
         if (!icon) icon = GetClassLongPtrW(hwnd, GCLP_HICON);
     }
     std::vector<BYTE> image;
-    if (icon) image = png(reinterpret_cast<HICON>(icon), size);
+    if (icon) image = yasb::png(reinterpret_cast<HICON>(icon), size);
     if (image.empty() && path && *path) {
         SHFILEINFOW info{};
         if (SHGetFileInfoW(path, 0, &info, sizeof info, SHGFI_ICON | SHGFI_LARGEICON) && info.hIcon) {
-            image = png(info.hIcon, size);
+            image = yasb::png(info.hIcon, size);
             DestroyIcon(info.hIcon);
         }
     }
