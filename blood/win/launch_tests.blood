@@ -1,0 +1,24 @@
+namespace yasb.win
+
+test "All apps without what is no app" {
+    assert is_app("Calculator", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "", "")
+    assert is_app("Git", "Git", "C:\\Git\\git.exe", "") && is_app("Explorer", "Microsoft.Windows.Explorer", "", "")
+    assert is_app("This PC", "x", "::{20D04FE0-3AEA-1069-A2D8-08002B30309D}", "")
+    assert !is_app("Docs", "x", "https://example.com/a.exe", "") && !is_app("Read me", "x", "C:\\A\\readme.txt", "")
+    assert !is_app("Uninstall A", "x", "C:\\A\\a.exe", "") && !is_app("A", "x", "C:\\A\\unins000.exe", "")
+    assert !is_app("A", "x", "C:\\Windows\\System32\\msiexec.exe", "/X{1}") && !is_app("A", "x", "C:\\Windows\\explorer.exe", "C:\\A")
+}
+
+test "an app's file is what it starts" {
+    let json = start_json(records("Git\u{1f}Git Bash\u{1f}C:\\Git\\git.exe\u{1f}--cd\u{1f}C:\\i.png\u{1f}\u{1e}A!App\u{1f}A\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}x\u{1f}Site\u{1f}http://a\u{1f}\u{1f}\u{1f}\u{1e}"))
+    assert json.contains("\"kind\":\"desktop\",\"target\":\"C:\\\\Git\\\\git.exe\",\"arguments\":\"--cd\",\"icon\":\"C:\\\\i.png\"")
+    assert json.contains("\"id\":\"A!App\",\"name\":\"A\",\"kind\":\"store\",\"target\":\"A!App\"") && !json.contains("Site")
+}
+
+test "shortcuts Windows could not take are left out" {
+    let .Some(list) = shortcuts("[{\"keys\":\"alt+space\",\"modifiers\":1,\"key\":32,\"place\":2},{\"keys\":\"x\",\"key\":0},{\"key\":65,\"modifiers\":99}]") else { assert false; return }
+    assert list.len() == 1 && list[0].keys == "alt+space" && list[0].key == 32 && list[0].place == 2
+    assert shortcuts("{") is .None
+    let p = presses(records("3\u{1f}0\u{1f}65537\u{1f}\u{1e}1\u{1f}1\u{1f}0\u{1f}\u{1e}"))
+    assert p.len() == 2 && p[0].place == 3 && !p[0].failed && p[0].monitor == "65537" && p[1].failed
+}

@@ -1,8 +1,15 @@
 import QtQuick
-// Every widget here defaults to no global shortcut.
-QtObject {
-    property string keys
-    property string screen
+// A shortcut that works in every app. An Item, to know the bar it is in, though it shows nothing.
+Item {
+    id: root
+    property string keys: ""
+    // Whose bar answers: that of the active window's screen, the cursor's or the primary one
+    property string screen: "active"
+    readonly property string on: Window.window?.modelData?.screen ?? ""
     signal activated()
-    onKeysChanged: if (keys) console.warn("Global shortcuts are unavailable in the Qt preview")
+    visible: false
+    onKeysChanged: Shortcuts.update()
+    onScreenChanged: Shortcuts.update()
+    Component.onCompleted: Shortcuts.add(root)
+    Component.onDestruction: Shortcuts.remove(root)
 }

@@ -32,6 +32,9 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "WindowsDesktops" }
             yasb.Placed { slot: .End, widget: "Brightness" }
             yasb.Placed { slot: .End, widget: "Dnd" }
+            yasb.Placed { slot: .End, widget: "Launchpad" }
+            yasb.Placed { slot: .End, widget: "KomorebiWorkspaces" }
+            yasb.Placed { slot: .End, widget: "Obs" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -95,6 +98,10 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("desktopState", desks.1)
     let _ = qt.json("displays", yasb.win.displays_json(yasb.win.records("65537\u{1f}D1\u{1f}Dell\u{1f}HDMI\u{1f}40\u{1f}-1\u{1f}\u{1e}7\u{1f}D2\u{1f}Panel\u{1f}\u{1f}80\u{1f}50\u{1f}\u{1e}")))
     qt.number("quiet", 1.0)
+    let _ = qt.json("startApps", yasb.win.start_json(yasb.win.records("a\u{1f}Alpha\u{1f}C:\\a.exe\u{1f}\u{1f}C:\\My Icons\\a.png\u{1f}\u{1e}b\u{1f}Beta\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}c!App\u{1f}Gamma\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}d\u{1f}Delta\u{1f}\u{1f}\u{1f}\u{1f}\u{1e}")))
+    let _ = qt.json("launchpadSaved", "{\"order\":[\"gone\",\"c!App\",{\"name\":\"Two\",\"apps\":[\"b\",\"gone\",\"a\"]}],\"hidden\":[]}")
+    let spaces = "{\"containers\":{\"elements\":[]},\"layout\":{\"Default\":\"BSP\"}},{\"name\":\"Web\",\"containers\":{\"elements\":[{\"windows\":{\"elements\":[{\"hwnd\":11,\"title\":\"First\"}]}}]},\"floating_windows\":{\"elements\":[{\"hwnd\":12}]},\"layer\":\"Tiling\"}"
+    let _ = qt.json("komorebi", "{\"event\":{},\"state\":{\"monitors\":{\"focused\":0,\"elements\":[{\"id\":65537,\"workspaces\":{\"focused\":1,\"elements\":[$spaces]}}]}}}")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..30u64 {

@@ -20,7 +20,7 @@ Item {
 
     property var lists: ({ pinned: [], unpinned: [] })
     property var places: ({})
-    readonly property var icons: Blood.state.tray ?? []
+    readonly property var icons: Array.from(Blood.state.tray ?? [])
     readonly property string screenId: {
         const screens = Array.from(Application.screens)
         return Tray.screenId(screens.find(screen => screen.name === screenName) ?? screens[0])

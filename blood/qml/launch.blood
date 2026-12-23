@@ -1,0 +1,83 @@
+/// The launchpad's apps, global shortcuts and Komorebi.
+namespace yasb.qml
+
+priv struct Launch {
+    reads: u32 = 0
+    komorebi: u32 = 0
+    komorebi_known: bool = false
+    shortcuts: Vec<yasb.win.Shortcut> = []
+    presses: u64 = 0
+}
+
+/// The launchpad's order starts from YASB 3's, whose file is only read.
+priv fn publish_launchpad(vault: str) needs { qt.Host, std.sys.Fs, std.sys.Env } {
+    let ours: Option<str> = if vault.is_empty() { .None } else { yasb.home.read_file("$vault/launchpad.json") }
+    let theirs = match std.sys.Env.var("LOCALAPPDATA") { .Some(d) => "$d/YASB/services/launchpad/layout.json", .None => "" }
+    let text = if ours is .Some(t) { t.clone() } else { yasb.home.read_file(theirs) ?? "{}" }
+    if !qt.json("launchpadSaved", text) { let _ = qt.json("launchpadSaved", "{}") }
+}
+
+priv fn publish_launch(mut v: Launch, vault: str, mut s: yasb.runtime.State, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
+    if enabled(s, .Launchpad) {
+        if reload { publish_launchpad(vault) }
+        let reads = yasb.win.start_reads()
+        if reads != v.reads {
+            v.reads = reads
+            let _ = qt.json("startApps", yasb.win.start_json(yasb.win.start_rows()))
+        }
+    }
+    if enabled(s, .KomorebiWorkspaces) {
+        let changes = yasb.win.komorebi_changes()
+        if changes != v.komorebi || !v.komorebi_known {
+            v.komorebi = changes
+            v.komorebi_known = true
+            if !qt.json("komorebi", yasb.win.komorebi()) { s.log.say("Komorebi sent a state that could not be read") }
+        }
+    }
+    if v.shortcuts.is_empty() { return }
+    for p in yasb.win.pressed() {
+        if p.place >= v.shortcuts.len() { continue }
+        let keys = v.shortcuts[p.place].keys.clone()
+        if p.failed {
+            s.log.say("The shortcut $keys is not available. Another app may use it")
+            continue
+        }
+        v.presses += 1
+        let _ = qt.json("shortcut", "{\"count\":${v.presses},\"place\":${p.place},\"monitor\":${yasb.quoted(p.monitor)}}")
+    }
+}
+
+/// Whether the message was one of these.
+priv fn launch_event(mut v: Launch, vault: str, mut s: yasb.runtime.State, message: str) -> bool needs { yasb.win.Raw, std.sys.Fs } {
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    match cmd.before {
+        "start-run" => {
+            let part = (try std.text.split_once(rest, " ")).ok() ?? return true
+            let n = (try std.num.parse_u64(part.before)).ok() ?? return true
+            if enabled(s, .Launchpad) && n <= 3 { yasb.win.start_run(n.to_u32(), part.after) }
+        }
+        "launchpad-save" => {
+            if !vault.is_empty() && (try std.json.Value.parse(rest)).is_ok() {
+                if !(try std.sys.Fs.make_dir_all(vault)).is_ok() || !(try std.sys.Fs.write_atomic("$vault/launchpad.json", std.bytes.of_str(rest))).is_ok() {
+                    s.log.say("Could not save the launchpad's order")
+                }
+            }
+        }
+        "komorebi-focus" => {
+            if enabled(s, .KomorebiWorkspaces) {
+                if yasb.win.numbers(rest, 2) is .Some(n) {
+                    if n[0] >= 0 && n[0] < 1000 && n[1] >= 0 && n[1] < 1000 { yasb.win.komorebi_focus(n[0].to_u32(), n[1].to_u32()) }
+                }
+            }
+        }
+        "shortcuts" => {
+            if yasb.win.shortcuts(rest) is .Some(list) {
+                yasb.win.set_shortcuts(list)
+                v.shortcuts = move list
+            }
+        }
+        _ => return false
+    }
+    true
+}

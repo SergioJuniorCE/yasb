@@ -15,6 +15,7 @@ Add-Type -Namespace Native -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 public struct RECT { public int L, T, R, B; }
@@ -59,7 +60,7 @@ if ($Player) {
 }
 
 $before = WorkTop
-$bar = Start-Process "$Bin/yasb.exe" -PassThru
+$bar = if (Test-Path "$Bin/bloodqt.dll") { Start-Process "$Bin/yasb.exe" -ArgumentList '--user-qml' -PassThru } else { Start-Process "$Bin/yasb.exe" -PassThru }
 try {
     Wait-For 'the first bar is on screen' { (Bar 1) -ne 0 -and [Native.Win]::IsWindowVisible((Bar 1)) }
     Start-Sleep 3
@@ -143,6 +144,7 @@ bars:
             @{ widget = "ServerMonitor"; title = "Server Monitor" }
             if ($Player) { @{ widget = "Media"; title = "Now playing" } }
             if ($Player) { @{ widget = "Systray"; title = "Systray" } }
+            @{ widget = "Launchpad"; title = "Launchpad"; press = "{ESC}"; wait = 4 }
             # Only Escape is ever pressed in the power menu
             @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
             if ($Player) { @{ widget = "WindowSwitcher"; title = "Window Switcher"; press = "{ENTER}"; switches = $true } }
@@ -171,6 +173,7 @@ bars:
                 $ownerId -eq $bar.Id -and [Native.Win]::IsWindowVisible($popup)
             }
             Start-Sleep -Milliseconds 500
+            if ($example.wait) { Start-Sleep $example.wait }
             Shot $widget
             if ($example.press) {
                 [Windows.Forms.SendKeys]::SendWait($example.press)
@@ -203,6 +206,30 @@ bars:
         [Native.Win]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep 1
         Shot 'desktops-menu'
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
+        # A shortcut of a widget file reaches Windows and comes back
+        New-Item -ItemType Directory -Force "$env:YASB_CONFIG_HOME/widgets/Keys" | Out-Null
+        Set-Content "$env:YASB_CONFIG_HOME/widgets/Keys/Keys.qml" @'
+import Yasb.Widgets
+
+Launchpad { settings.hotkey: "ctrl+alt+k" }
+'@
+        Set-Content $config @"
+bars:
+  popup:
+    always_on_top: true
+    length: auto
+    widgets: { center: [Keys, KomorebiWorkspaces, Obs] }
+"@
+        $number++
+        Wait-For 'the shortcut bar is visible' { [Native.Win]::IsWindowVisible((Bar $number)) }
+        Start-Sleep 2
+        foreach ($up in 0, 2) { foreach ($key in 0x11, 0x12, 0x4B) { [Native.Win]::keybd_event($key, 0, $up, [UIntPtr]::Zero) } }
+        Wait-For 'a shortcut opens the launchpad' { [Native.Win]::IsWindowVisible([Native.Win]::FindWindowW([NullString]::Value, 'Launchpad')) }
+        Start-Sleep 1
+        [Windows.Forms.SendKeys]::SendWait('calc')
+        Start-Sleep 1
+        Shot 'shortcut'
         [Windows.Forms.SendKeys]::SendWait('{ESC}')
         if ($Player) {
             Set-Content $config @"

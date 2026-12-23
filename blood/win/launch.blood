@@ -1,0 +1,84 @@
+/// Start's apps, global shortcuts and Komorebi, from the C++ helpers.
+namespace yasb.win
+
+/// Whether an entry of All apps starts an app, rather than a document, a web page, a console, a folder or an
+/// uninstaller. The rules are YASB 3's.
+pub fn is_app(name: str, id: str, target: str, arguments: str) -> bool {
+    if id.contains("!") { return true }
+    let program = if target.is_empty() { id.clone() } else { target.clone() }
+    let lower = std.text.ascii_lower_str(program)
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.ends_with(".url") { return false }
+    if lower.starts_with("::{") || !lower.contains("\\") { return true }
+    let file = basename(lower)
+    if !file.ends_with(".exe") || file.starts_with("unins") || std.text.ascii_lower_str(name).starts_with("uninstall") { return false }
+    if file == "msiexec.exe" && std.text.ascii_lower_str(arguments).contains("/x") { return false }
+    !(file == "explorer.exe" && !arguments.is_empty())
+}
+
+pub fn start_json(rows: Vec<Vec<str>>) -> str {
+    let out: Vec<str> = []
+    for r in rows {
+        if r.len() != 5 || !is_app(r[1], r[0], r[2], r[3]) { continue }
+        let kind = if r[0].contains("!") { "store" } else { "desktop" }
+        let target = if r[2].is_empty() { r[0].clone() } else { r[2].clone() }
+        out.push("{\"id\":${yasb.quoted(r[0])},\"name\":${yasb.quoted(r[1])},\"kind\":\"$kind\",\"target\":${yasb.quoted(target)},\"arguments\":${yasb.quoted(r[3])},\"icon\":${yasb.quoted(r[4])}}")
+    }
+    "[${std.text.join(out, ",")}]"
+}
+
+pub struct Shortcut { pub keys: str, pub modifiers: u32, pub key: u32, pub place: u32 }
+priv fn parse_shortcuts(text: str) -> Vec<Shortcut> fails { std.json.Bad } {
+    let out: Vec<Shortcut> = []
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    while c.next_elem()? is .Some(s) {
+        let modifiers = s.i64_or("modifiers", 0)?
+        let key = s.i64_or("key", 0)?
+        let place = s.i64_or("place", 0)?
+        if modifiers < 0 || modifiers > 15 || key < 1 || key > 254 || place < 0 || place > 2 || out.len() >= 200 { continue }
+        out.push(Shortcut { keys: s.str_or("keys", "")?, modifiers: modifiers.to_u32(), key: key.to_u32(), place: place.to_u32() })
+    }
+    out
+}
+/// `[{"keys":"alt+space","modifiers":1,"key":32,"place":0}]`
+pub fn shortcuts(text: str) -> Option<Vec<Shortcut>> { (try parse_shortcuts(text)).ok() }
+
+/// 0 until Start's apps have been read, and higher after each read. Asking starts the reading.
+pub fn start_reads() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.start_reads() } else { 0 } }
+pub fn start_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(1048576)
+    let size = Raw.start_apps(mut data, 1048576)
+    received(data, size)
+}
+/// 0 to start an app, 1 as administrator, 2 to show its file, 3 to uninstall it.
+pub fn start_run(action: u32, id: str) needs { Raw } { if std.os.target() is .Windows { let _ = Raw.start_run(action, wide(id)) } }
+
+pub fn set_shortcuts(list: Vec<Shortcut>) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    let all: Vec<u32> = []
+    for s in list { all.push(s.modifiers); all.push(s.key); all.push(s.place) }
+    // A pointer needs something to point to
+    let count = list.len().to_u32()
+    if all.is_empty() { all.push(0) }
+    Raw.hotkeys(all, count)
+}
+pub struct Press { pub place: u64, pub failed: bool, pub monitor: str }
+pub fn presses(rows: Vec<Vec<str>>) -> Vec<Press> {
+    [Press { place: number(r, 0).to_u64(), failed: number(r, 1) != 0, monitor: r[2].clone() } for r in rows if r.len() == 3]
+}
+pub fn pressed() -> Vec<Press> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(16384)
+    let size = Raw.hotkeys_pressed(mut data, 16384)
+    presses(received(data, size))
+}
+
+pub fn komorebi_changes() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.komorebi_changes() } else { 0 } }
+/// Komorebi's own JSON, or `null` while it is not running.
+pub fn komorebi() -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "null" }
+    let data = bytes(4194304)
+    let size = Raw.komorebi(mut data, 4194304)
+    if size == 0 { "null" } else { std.text.from_utf8_lossy(data[0..size.to_u64()]) }
+}
+pub fn komorebi_focus(monitor: u32, workspace: u32) needs { Raw } { if std.os.target() is .Windows { Raw.komorebi_focus(monitor, workspace) } }

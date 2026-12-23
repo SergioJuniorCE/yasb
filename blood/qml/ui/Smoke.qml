@@ -4,6 +4,8 @@ import "Yasb/forecast.js" as Forecast
 import "Yasb/github.js" as GitHub
 import "Yasb/taskbar.js" as Taskbar
 import "Yasb/tray.js" as Tray
+import "Yasb/keys.js" as Keys
+import "Yasb/sha256.js" as Sha
 
 Item {
     id: probe
@@ -198,6 +200,78 @@ Item {
         Blood.state.quiet = 2
         verify("priority only", dnd.status === "priority" && service(dnd, DoNotDisturb).active)
     }
+    function launchpadChecks(launchpad) {
+        const layout = launchpad.layout
+        const order = () => JSON.stringify(layout.items.map(item => item.apps ?? item))
+        const rows = () => JSON.stringify(Array.from({ length: layout.count }, (_, i) => layout.get(i).group ? JSON.parse(layout.get(i).appIds) : layout.get(i).appId))
+        const verifyOrder = (what, wanted) => verify("launchpad: " + what, order() === JSON.stringify(wanted) && rows() === order())
+        verifyOrder("saved order", ["c!App", ["b", "a"], "d"])
+        verify("an icon's file", launchpad.iconOf(launchpad.byId.a) === "file:///C:/My%20Icons/a.png")
+        verify("app actions", launchpad.library.actions("a").length === 3 && launchpad.library.actions("c!App").join() === "uninstall")
+        launchpad.open()
+        launchpad.query = "ta"
+        verify("search", launchpad.results.map(app => app.name).join() === "Beta,Delta")
+        launchpad.query = ""
+        layout.shift(0, 3)
+        verifyOrder("moved last", [["b", "a"], "d", "c!App"])
+        verify("grouped", layout.group(2, 1) === 1)
+        verifyOrder("a new group", [["b", "a"], ["d", "c!App"]])
+        layout.takeOut(1, "d", 0)
+        verifyOrder("a group of one is an app", ["d", ["b", "a"], "c!App"])
+        layout.moveInGroup(1, "a", 0)
+        layout.renameGroup(1, " Pair ")
+        verify("renamed", layout.nameOf(1) === "Pair" && layout.appsOf(1).join() === "a,b")
+        layout.hide(["a", "d"])
+        verifyOrder("hidden apps", ["b", "c!App"])
+        verify("hidden list", layout.hidden.join() === "a,d")
+        layout.unhide(["d", "a"])
+        verifyOrder("shown again", ["b", "c!App", "a", "d"])
+        verify("group a selection", layout.groupApps(["a", "c!App"]) === 1)
+        verifyOrder("in the first one's place", ["b", ["c!App", "a"], "d"])
+        layout.ungroup(1)
+        verifyOrder("ungrouped", ["b", "c!App", "a", "d"])
+        layout.sync(["a", "b", "new"])
+        verifyOrder("installed and removed", ["b", "a", "new"])
+    }
+    function keyChecks(launchpad) {
+        const same = (text, modifiers, key) => { const keys = Keys.parse(text); return keys?.modifiers === modifiers && keys?.key === key }
+        verify("shortcuts", same("ctrl + Shift+f1", 6, 0x70) && same("win+space", 8, 32) && same("alt+numpad3", 1, 0x63) && same("f24", 0, 0x87)
+            && !Keys.parse("ctrl") && !Keys.parse("a+b") && !Keys.parse("alt+f25") && !Keys.parse(""))
+        const hotkey = Array.from(launchpad.children).find(item => item instanceof Hotkey)
+        verify("a shortcut knows its bar", hotkey.on === "Test")
+        launchpad.settings.hotkey = "alt+q"
+        let count = 0
+        hotkey.activated.connect(() => ++count)
+        Shortcuts.list = Shortcuts.entries()
+        verify("registered", Shortcuts.list.length === 1 && Shortcuts.list[0].key === 81)
+        Blood.state.shortcut = { count: 1, place: 0, monitor: "65537" }
+        verify("pressed", count === 1)
+        Blood.state.shortcut = { count: 2, place: 5, monitor: "65537" }
+        verify("another's", count === 1)
+    }
+    function komorebiChecks(komorebi) {
+        const model = service(komorebi, KomorebiWorkspacesModel)
+        const [first, web] = model.workspaces
+        verify("komorebi", model.connected && model.monitorIndex === 0 && !model.paused && model.workspaces.length === 2)
+        verify("its workspaces", !first.populated && first.layout === "BSP" && web.name === "Web" && web.active && web.focused && web.windowCount === 2)
+        model.appIcons = { enabledActive: true, hideFloating: true }
+        verify("their icons", model.workspaces[1].icons.length === 1 && model.workspaces[1].icons[0].title === "First")
+        Blood.state.komorebi = null
+        verify("komorebi closed", !model.connected && model.workspaces.length === 0)
+    }
+    function obsChecks(obs) {
+        const studio = service(obs, ObsStudio)
+        verify("SHA-256", Sha.sha256("abc") === "ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=" && Sha.sha256("") === "47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+            && Sha.sha256("é".repeat(40)).length === 44)
+        verify("OBS closed", !studio.connected && !obs.shown)
+        studio.apply("GetStreamStatus", { outputActive: true, outputDuration: 5000 })
+        studio.apply("RecordStateChanged", { outputActive: true, outputState: "OBS_WEBSOCKET_OUTPUT_PAUSED" })
+        studio.apply("CurrentProgramSceneChanged", { sceneName: "Desk" })
+        verify("OBS", studio.streaming.duration === 5000 && studio.recording.paused && studio.scene === "Desk" && obs.recording)
+        studio.answered = true
+        studio.lost()
+        verify("OBS password", studio.error !== "" && !studio.recording.active)
+    }
     function exercise() {
         const cpu = bar.leftSlot.content.children[0].item
         const custom = bar.centerSlot.content.children[0].item
@@ -256,6 +330,11 @@ Item {
         ClockStore.stop()
         moreChecks(Array.from(widgets).slice(10, 19).map(slot => slot.item))
         systemChecks(Array.from(widgets).slice(19, 23).map(slot => slot.item))
+        const [launchpad, komorebi, obs] = Array.from(widgets).slice(23, 26).map(slot => slot.item)
+        launchpadChecks(launchpad)
+        keyChecks(launchpad)
+        komorebiChecks(komorebi)
+        obsChecks(obs)
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

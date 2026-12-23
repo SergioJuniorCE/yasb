@@ -9,6 +9,8 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #pragma comment(lib, "runtimeobject")
 #pragma comment(lib, "user32")
@@ -38,10 +40,18 @@ unsigned yasb_desktops(char*, unsigned);
 void yasb_desktop(unsigned, unsigned, unsigned long long, PCWSTR);
 unsigned yasb_displays(char*, unsigned);
 unsigned yasb_quiet(unsigned);
+unsigned yasb_start_reads();
+unsigned yasb_start_apps(char*, unsigned);
+unsigned yasb_start_run(unsigned, PCWSTR);
+void yasb_hotkeys(const unsigned*, unsigned);
+unsigned yasb_hotkeys_pressed(char*, unsigned);
+unsigned yasb_komorebi_changes();
+unsigned yasb_komorebi(char*, unsigned);
+void yasb_komorebi_focus(unsigned, unsigned);
 }
 namespace {
 using namespace winrt::Windows::Media;
-char text[262144];
+char text[1048576];
 std::atomic<int> paused = 0;
 bool standing = false;
 std::atomic<int> clicks = 0;
@@ -110,9 +120,48 @@ SystemMediaTransportControls play(HWND hwnd) {
     controls.UpdateTimelineProperties(line);
     return controls;
 }
+std::filesystem::path own() {
+    wchar_t path[1024];
+    GetModuleFileNameW(nullptr, path, _countof(path));
+    return path;
+}
+HANDLE start(const std::wstring& program, const std::wstring& arguments) {
+    std::wstring line = L"\"" + program + L"\" " + arguments;
+    STARTUPINFOW info{sizeof info};
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &info, &process)) return nullptr;
+    CloseHandle(process.hThread);
+    return process.hProcess;
+}
+// Copies of this program stand in for Komorebi: one that runs and writes to the pipe, and its command line.
+int komorebi(int argc, wchar_t** argv) {
+    HANDLE pipe = INVALID_HANDLE_VALUE;
+    if (argc > 1 && wcscmp(argv[1], L"--wait")) {
+        pipe = CreateFileW((std::wstring(L"\\\\.\\pipe\\") + argv[1]).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        // Longer than one read
+        const std::string message = "{\"event\":{},\"state\":{\"pad\":\"" + std::string(600000, 'x') + "\",\"end\":1}}";
+        DWORD sent = 0;
+        Sleep(1000);
+        WriteFile(pipe, message.data(), DWORD(message.size()), &sent, nullptr);
+    }
+    Sleep(argc > 1 && pipe == INVALID_HANDLE_VALUE ? 60000 : 5000);
+    return 0;
+}
+int komorebic(int argc, wchar_t** argv) {
+    const std::wstring command = argc > 1 ? argv[1] : L"";
+    if (command == L"state") { std::printf("{\"is_paused\": false}"); return 0; }
+    if (command == L"subscribe-pipe" && argc > 2) return start(own().replace_filename(L"komorebi.exe"), argv[2]) ? 0 : 1;
+    if (command == L"focus-monitor-workspace" && argc > 3) {
+        std::wofstream(own().replace_filename(L"focused.txt")) << argv[2] << L" " << argv[3];
+        return 0;
+    }
+    return 1;
+}
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
+    if (own().filename() == L"komorebi.exe") return komorebi(argc, argv);
+    if (own().filename() == L"komorebic.exe") return komorebic(argc, argv);
     winrt::init_apartment(winrt::apartment_type::single_threaded);
     if (argc > 1) {
         standing = true;
@@ -223,6 +272,37 @@ int wmain(int argc, wchar_t** argv) {
     yasb_desktop(3, added, 0, L"");
     expect(waitFor([&] { return count() == had; }), "and is removed");
     DestroyWindow(moved);
+
+    yasb_start_reads();
+    expect(waitFor([] { return yasb_start_reads() > 0; }) || waitFor([] { return yasb_start_reads() > 0; }), "Start's apps are read");
+    const std::string all = read(yasb_start_apps);
+    std::printf("apps: %d, such as %s\n", int(std::count(all.begin(), all.end(), '\x1e')), all.substr(0, 300).c_str());
+    expect(std::count(all.begin(), all.end(), '\x1e') > 10 && all.find(".png\x1f") != std::string::npos, "with their icons");
+    expect(!yasb_start_run(0, L"C:\\Windows\\notepad.exe") && !yasb_start_run(9, L""), "and nothing else is started");
+
+    // Ctrl, Alt and Shift with F11, and one that Windows keeps for itself
+    const unsigned keys[] = {MOD_CONTROL | MOD_ALT | MOD_SHIFT, VK_F11, 0, MOD_WIN, 'L', 1};
+    yasb_hotkeys(keys, 2);
+    pump(500);
+    for (const DWORD up : {0ul, DWORD(KEYEVENTF_KEYUP)})
+        for (const BYTE key : {BYTE(VK_CONTROL), BYTE(VK_MENU), BYTE(VK_SHIFT), BYTE(VK_F11)}) keybd_event(key, 0, up, 0);
+    std::string hits;
+    expect(waitFor([&] { hits += read(yasb_hotkeys_pressed); return hits.find("0\x1f" "0\x1f") != std::string::npos; }), "a shortcut is heard");
+    std::printf("shortcuts: %s\n", hits.c_str());
+    yasb_hotkeys(keys, 0);
+
+    const auto stand = own().replace_filename(L"komorebi.exe"), told = own().replace_filename(L"focused.txt");
+    std::filesystem::copy_file(own(), stand, std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::copy_file(own(), own().replace_filename(L"komorebic.exe"), std::filesystem::copy_options::overwrite_existing);
+    std::filesystem::remove(told);
+    const HANDLE running = start(stand, L"--wait");
+    yasb_komorebi_changes();
+    expect(waitFor([&] { return read(yasb_komorebi).find("is_paused") != std::string::npos; }), "Komorebi's state is read");
+    expect(waitFor([&] { return read(yasb_komorebi).ends_with("\"end\":1}}"); }), "and what it sends, in full");
+    yasb_komorebi_focus(0, 2);
+    expect(waitFor([&] { std::ifstream in(told); std::string said; std::getline(in, said); return said == "0 2"; }), "it is told to switch");
+    TerminateProcess(running, 0);
+    expect(waitFor([&] { return read(yasb_komorebi).empty(); }), "and its state goes when it does");
 
     read(yasb_displays);
     yasb_quiet(0);

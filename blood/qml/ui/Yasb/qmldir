@@ -39,3 +39,9 @@ SystrayModel 1.0 SystrayModel.qml
 VirtualDesktops 1.0 VirtualDesktops.qml
 DisplayBrightness 1.0 DisplayBrightness.qml
 DoNotDisturb 1.0 DoNotDisturb.qml
+singleton Shortcuts 1.0 Shortcuts.qml
+LaunchpadLayout 1.0 LaunchpadLayout.qml
+singleton LaunchpadStore 1.0 LaunchpadStore.qml
+LaunchpadApps 1.0 LaunchpadApps.qml
+KomorebiWorkspacesModel 1.0 KomorebiWorkspacesModel.qml
+ObsStudio 1.0 ObsStudio.qml

@@ -28,7 +28,7 @@ Run `.\yasbc.exe stop` before switching builds.
 - Widgets: `Clock`, `Cpu`, `Memory`, `Battery`, `Disk`, `ActiveWindow`, `NetworkTraffic`, `Language`,
   `Bin`, `PowerPlan`, `Volume` and `Microphone` in both builds. The Qt build adds `Gpu`, `Media`, `Weather`,
   `Github`, `ServerMonitor`, `GlazewmWorkspaces`, `PowerMenu`, `WindowSwitcher`, `Taskbar`, `Systray`,
-  `WindowsDesktops`, `Brightness` and `Dnd`; the Blood UI build
+  `WindowsDesktops`, `Brightness`, `Dnd`, `Launchpad`, `KomorebiWorkspaces` and `Obs`; the Blood UI build
   accepts those names and shows nothing for them. Click a label in the Blood UI build to switch
   between its normal and alternate text.
 - Bars reload when the config, a theme, a widget file, the monitors or Windows' colours change.
@@ -41,7 +41,7 @@ time. To try this one without touching your setup, set `YASB_CONFIG_HOME` to ano
 
 ## Qt Quick preview
 
-The Qt build loads the original bar, slots, theme and 25 widget components. Blood supplies
+The Qt build loads the original bar, slots, theme and 28 widget components. Blood supplies
 Windows readings and handles commands. The build adapts staged copies of the QML files for
 Qt 6.10 and the available services. Add widgets by name in `config.yaml`.
 
@@ -74,17 +74,20 @@ bars:
 | ServerMonitor | Status, response time and days left on the certificate. No Windows notifications. Servers are set in QML, as below. |
 | GlazewmWorkspaces | Workspaces, clicking, scrolling and optional icons, over GlazeWM's WebSocket on port 6123. |
 | PowerMenu | Account, uptime and every power action. |
-| WindowSwitcher | Icons and titles of open windows, switch and close. Opens with a click only, as global shortcuts are unavailable. `preview` shows live thumbnails. |
+| WindowSwitcher | Icons and titles of open windows, switch and close. `preview` shows live thumbnails. |
 | Taskbar | Pinned apps and open windows, start, minimize, restore and close, live previews, Peek, drag to reorder or pin, and menus with folders, terminal profiles and private windows. Pins start from YASB 3's and are saved in `%LOCALAPPDATA%\YASB-Blood`. |
 | Systray | Notification icons with clicks, tips, pinning and drag to reorder. Uses a hidden tray window; the hook into Explorer (`useHook`) is not here. Places start from YASB 3's and are saved in `%LOCALAPPDATA%\YASB-Blood`. |
-| WindowsDesktops | Switch, scroll, add, rename and remove desktops, move and pin windows, wallpapers. Uses Windows' private interfaces, which updates can change. No shortcuts. |
+| WindowsDesktops | Switch, scroll, add, rename and remove desktops, move and pin windows, wallpapers. Uses Windows' private interfaces, which updates can change. |
 | Brightness | Brightness and contrast over DDC/CI, a laptop's panel, and automatic levels by the time of day. Hidden where the display under the bar can't be set. |
 | Dnd | Do not disturb: off, priority only and alarms only. |
+| Launchpad | Start's apps with search, groups, drag to reorder, hiding, and running as administrator. The order starts from YASB 3's and is saved in `%LOCALAPPDATA%\YASB-Blood`, with the icons. |
+| KomorebiWorkspaces | Workspaces, clicking, scrolling, layer and optional icons. Needs `komorebic` on PATH. |
+| Obs | Recording, streaming, virtual camera, studio mode and the scene, over OBS's WebSocket server. Hidden while OBS is closed. |
 
 Weather, Github and GlazewmWorkspaces make their requests from QML with Qt's network classes, so the bar never
 waits for them. Windows' COM and WinRT interfaces are called from the C++ files in `windows`. The rest is Blood.
 
-The bar menu supports reload and exit. Native popup blur and global shortcuts are unavailable.
+The bar menu supports reload and exit. Native popup blur is unavailable.
 Default popups have an opaque background for readability.
 
 To load **trusted** QML from your config folder, start `.\yasb.exe --user-qml`. QML runs code in
@@ -111,6 +114,9 @@ ServerMonitor {
     settings.updateInterval: 60
 }
 ```
+
+Shortcuts are set the same way, such as `Launchpad { settings.hotkey: "alt+space" }`. They work in every app, unless
+another app took the combination first; the log then says so.
 
 A widget receives a required `BarBase bar`. A theme derives from `Yasb.Themes.Theme`.
 Widgets that require other Python services still need adapters. The original widgets use their
@@ -142,7 +148,7 @@ but bars open without one. There is no setup wizard; a first run writes a defaul
 ## What is not here
 
 - The other services: apps, audio visualizer, bluetooth, energy saver controls,
-  GlazeWM's tiling direction and binding mode, Komorebi, launchpad, Logitech, notifications, OBS, power mode,
+  GlazeWM's tiling direction and binding mode, Logitech, notifications, power mode,
   processes, quick launch, updates, VS Code, wallpapers, and network details.
 - Other popups and context menu actions, custom layouts, addon management, cloud, the updater,
   autostart, and the rest of `yasbc`.
