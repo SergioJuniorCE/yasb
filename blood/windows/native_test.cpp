@@ -322,7 +322,7 @@ int wmain(int argc, wchar_t** argv) {
     const auto stand = own().replace_filename(L"komorebi.exe"), told = own().replace_filename(L"focused.txt");
     std::filesystem::copy_file(own(), stand, std::filesystem::copy_options::overwrite_existing);
     std::filesystem::copy_file(own(), own().replace_filename(L"komorebic.exe"), std::filesystem::copy_options::overwrite_existing);
-    std::filesystem::remove(told);
+    std::filesystem::remove(note);
     const HANDLE running = start(stand, L"--wait");
     yasb_komorebi_changes();
     expect(waitFor([&] { return read(yasb_komorebi).find("is_paused") != std::string::npos; }), "Komorebi's state is read");
@@ -448,10 +448,10 @@ int wmain(int argc, wchar_t** argv) {
         std::wprintf(L"shown: %s\n", shown);
     }
     expect(yasb_wallpaper_set(L"C:\\none.png", -1, L"", 0) == 0, "one that isn't there is not");
-    const auto told = own().replace_filename(L"told me.txt");
-    std::filesystem::remove(told);
-    yasb_run_hidden((L"echo hi> \"" + told.wstring() + L"\"").c_str());
-    expect(waitFor([&] { return std::filesystem::exists(told); }), "a command runs");
+    const auto note = own().replace_filename(L"told me.txt");
+    std::filesystem::remove(note);
+    yasb_run_hidden((L"echo hi> \"" + note.wstring() + L"\"").c_str());
+    expect(waitFor([&] { return std::filesystem::exists(note); }), "a command runs");
 
     const auto shims = own().parent_path() / L"scoop" / L"shims";
     std::filesystem::create_directories(shims);
