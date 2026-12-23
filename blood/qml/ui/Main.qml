@@ -39,6 +39,7 @@ Instantiator {
 
         Theme {
             id: fallback
+            popup.background: colors.background
             colors.text: win.modelData.text
             colors.accent: win.modelData.accent
             bar.background: win.modelData.background

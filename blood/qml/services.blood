@@ -110,6 +110,8 @@ priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bo
     if reload || now >= v.second {
         v.second = now + 1000
         publish_reading(s, .NetworkTraffic, mut v, now)
+        if enabled(s, .Volume) { publish_audio(false, .Sample) }
+        if enabled(s, .Microphone) { publish_audio(true, .Sample) }
         publish_reading(s, .Bin, mut v, now)
         publish_reading(s, .Battery, mut v, now)
         if enabled(s, .Battery) { qt.boolean("saver", yasb.win.saver_active()) }
@@ -125,7 +127,14 @@ priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bo
 }
 
 priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, now: u64) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
-    if message.starts_with("plan ") && enabled(s, .PowerPlan) {
+    if message.starts_with("output ") || message.starts_with("input ") {
+        let input = message.starts_with("input ")
+        let start = if input { 6u64 } else { 7u64 }
+        if !enabled(s, if input { .Microphone } else { .Volume }) { return }
+        if yasb.win.audio_command(message[start..message.len()]) is .Some(cmd) {
+            publish_audio(input, cmd)
+        }
+    } else if message.starts_with("plan ") && enabled(s, .PowerPlan) {
         let ok = yasb.win.select_plan(message[5..message.len()])
         publish_plans(if ok { "" } else { "Windows could not apply this power plan." })
         v.plans_due = now + 5000
@@ -163,4 +172,19 @@ priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, n
             _ => {}
         }
     }
+}
+
+priv fn publish_audio(input: bool, action: yasb.win.AudioAction) needs { yasb.win.Raw, qt.Host } {
+    let a = yasb.win.audio(input, action, true)
+    let devices: Vec<str> = []
+    for d in a.devices {
+        devices.push("{\"id\":${quoted(d.id)},\"name\":${quoted(d.name)},\"current\":${d.current}}")
+    }
+    let apps: Vec<str> = []
+    for app in a.apps {
+        apps.push("{\"key\":${quoted(app.key)},\"name\":${quoted(app.name)},\"volume\":${app.volume},\"muted\":${app.muted}}")
+    }
+    let data = "{\"available\":${a.available},\"deviceName\":${quoted(a.name)},\"volume\":${a.volume},\"muted\":${a.muted},"
+    data.push("\"devices\":[${std.text.join(devices, ",")}],\"apps\":[${std.text.join(apps, ",")}]}")
+    let _ = qt.json(if input { "input" } else { "output" }, data)
 }

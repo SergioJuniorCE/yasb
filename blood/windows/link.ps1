@@ -42,6 +42,10 @@ $jobs | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel 
 $objs = @(Get-ChildItem $obj -Filter *.obj)
 if ($objs.Count -ne $jobs.Count) { throw "Only $($objs.Count) of $($jobs.Count) files compiled" }
 
+& clang-cl.exe /nologo /std:c++17 /O2 /MD /EHsc /c (Join-Path $PSScriptRoot 'audio.cpp') "/Fo$obj\audio.obj"
+if ($LASTEXITCODE) { throw 'Core Audio compilation failed' }
+$objs = @(Get-ChildItem $obj -Filter *.obj)
+
 $rc = Join-Path $obj 'app.rc'
 Set-Content $rc ('1 24 "' + (Join-Path $PSScriptRoot 'yasb.manifest').Replace('\', '/') + '"')
 & rc.exe /nologo /fo (Join-Path $obj 'app.res') $rc

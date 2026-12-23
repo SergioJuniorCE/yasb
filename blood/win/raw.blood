@@ -13,6 +13,8 @@ pub fn address(h: Option<Handle>) -> u64 { match h { .Some(x) => x.addr, .None =
 
 pub shareable extern service Raw {
     @target(os = "windows")
+    fn audio(input: u32, action: u32, value: u32, @ptr target: [u16], @ptr mut rows: [u64], cap: u32) -> u32 = "yasb_audio";
+    @target(os = "windows")
     fn ip_table(@ptr mut table: [u64], mut size: u32, order: i32) -> u32 = "GetIpAddrTable";
     @target(os = "windows")
     fn drive_mask() -> u32 = "GetLogicalDrives";

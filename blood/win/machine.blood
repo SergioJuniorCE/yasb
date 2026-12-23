@@ -175,6 +175,11 @@ pub fn measure(mut w: yasb.Widget, at_ms: u64) needs { Raw } {
         .NetworkTraffic => w.take(network(at_ms))
         .Language => w.take(language())
         .Bin => w.take(recycle_bin())
+        .Volume | .Microphone => {
+            let a = audio(w.settings.kind == .Microphone, .Sample, false)
+            if a.available { w.take(.Audio { device: move a.name, volume: a.volume, muted: a.muted }) }
+            else { w.take(.Missing) }
+        }
         .PowerPlan => w.take(active_plan())
     }
 }

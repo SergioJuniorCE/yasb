@@ -3,7 +3,7 @@
 namespace yasb
 
 @derive(Copy, Eq, Show)
-pub enum Kind { Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin, PowerPlan }
+pub enum Kind { Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin, PowerPlan, Volume, Microphone }
 
 pub fn kind_of(name: str) -> Option<Kind> {
     match std.text.ascii_lower_str(name) {
@@ -16,6 +16,8 @@ pub fn kind_of(name: str) -> Option<Kind> {
         "networktraffic" => .Some(.NetworkTraffic)
         "language" => .Some(.Language)
         "bin" => .Some(.Bin)
+        "volume" => .Some(.Volume)
+        "microphone" => .Some(.Microphone)
         "powerplan" => .Some(.PowerPlan)
         _ => .None
     }
@@ -77,6 +79,8 @@ pub fn Settings.standard(kind: Kind) -> Settings {
             alternate: "{lang[full_name]}"
         }
         .Bin => Settings { kind, icon: "\u{e74d}", interval: 5000, label: "", alternate: "{count} ({size})" }
+        .Volume => Settings { kind, icon: "\u{e767}", label: "{level}", alternate: "{device}" }
+        .Microphone => Settings { kind, icon: "\u{e720}", label: "{level}", alternate: "{device}" }
         .PowerPlan => Settings { kind, icon: "\u{e945}", interval: 5000, label: "{active_plan}", alternate: "Power Plan" }
     }
 }

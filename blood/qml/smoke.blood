@@ -16,6 +16,8 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "ActiveWindow" }
             yasb.Placed { slot: .End, widget: "Bin" }
             yasb.Placed { slot: .End, widget: "PowerPlan" }
+            yasb.Placed { slot: .End, widget: "Volume" }
+            yasb.Placed { slot: .End, widget: "Microphone" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -47,6 +49,8 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("traffic", "{\"connected\":true,\"downloadRate\":2000,\"uploadRate\":1500,\"sessionDownloaded\":6000,\"sessionUploaded\":3000,\"adapterName\":\"Test\"}")
     let _ = qt.json("foreground", "{\"title\":\"Test window\",\"className\":\"Editor\",\"exe\":\"editor.exe\",\"hwnd\":\"42\"}")
     let _ = qt.json("bin", "{\"count\":2,\"bytes\":4096}")
+    let _ = qt.json("output", "{\"available\":true,\"volume\":73,\"deviceName\":\"Speakers\",\"apps\":[{\"key\":\"a\",\"name\":\"Player\",\"volume\":28,\"muted\":false}]}")
+    let _ = qt.json("input", "{\"available\":true,\"volume\":20,\"muted\":true,\"deviceName\":\"USB Mic\"}")
     let _ = qt.json("plans", "{\"items\":[{\"id\":\"1\",\"name\":\"Balanced\"}],\"active\":\"1\"}")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }

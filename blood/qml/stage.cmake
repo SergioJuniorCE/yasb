@@ -4,7 +4,7 @@ if(NOT DEFINED DEST)
 endif()
 set(source "${CMAKE_CURRENT_LIST_DIR}/../../src/core/qml/Yasb")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/ui/" DESTINATION "${DEST}")
-foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Disk Widgets/Battery
+foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Volume Widgets/Microphone Widgets/Disk Widgets/Battery
                Widgets/NetworkTraffic Widgets/Language Widgets/Clock Widgets/ActiveWindow Widgets/Bin)
     file(COPY "${source}/${folder}/" DESTINATION "${DEST}/Yasb/${folder}")
 endforeach()
@@ -52,3 +52,25 @@ file(WRITE "${DEST}/Yasb/Widgets/Battery/Battery.qml" "${battery}")
 file(READ "${source}/Widgets/NetworkTraffic/NetworkTraffic.qml" traffic)
 string(REPLACE "property string label: \"\"" "property string label: \"↓ {download_speed}  ↑ {upload_speed}\"" traffic "${traffic}")
 file(WRITE "${DEST}/Yasb/Widgets/NetworkTraffic/NetworkTraffic.qml" "${traffic}")
+# Process icons are supplied by Python upstream. Show a speaker or mute glyph
+# on each session's mute button until a Windows icon provider is available.
+file(READ "${source}/Widgets/Volume/Volume.qml" volume)
+string(FIND "${volume}" "                                    Image {" start)
+string(FIND "${volume}" "                                    MouseArea {\n                                        id: iconArea" end)
+if(start LESS 0 OR end LESS start)
+    message(FATAL_ERROR "The upstream Volume session controls have changed")
+endif()
+string(SUBSTRING "${volume}" 0 ${start} before)
+string(SUBSTRING "${volume}" ${end} -1 after)
+set(icon [=[
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: volume.icon(app.modelData.volume, app.modelData.muted)
+                                        font.family: "Segoe Fluent Icons"
+                                        font.pixelSize: 16
+                                        color: volume.settings.popupTextColor
+                                    }
+
+]=])
+string(REPLACE "import QtQuick.Effects\n" "" before "${before}")
+file(WRITE "${DEST}/Yasb/Widgets/Volume/Volume.qml" "${before}${icon}${after}")

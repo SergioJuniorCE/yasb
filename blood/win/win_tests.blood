@@ -12,3 +12,13 @@ test "negative coordinates pack into 32 bits" {
     assert low32(-1) == 0xFFFF_FFFF
     assert low32(1920) == 1920
 }
+
+test "audio messages keep session IDs intact and reject invalid changes" {
+    let .Some(.AppLevel { key, percent }) = audio_command("app-level 51 Music App 1") else { assert false; return }
+    assert key == "Music App 1" && percent == 51
+    assert audio_command("level 101") is .None
+    assert audio_command("app-mute 2 player") is .None
+    assert audio_command("app-level 55 ") is .None
+    assert audio_command("device ") is .None
+    assert audio_command("toggle now") is .None
+}

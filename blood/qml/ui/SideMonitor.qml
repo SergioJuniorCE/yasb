@@ -17,7 +17,7 @@ Item {
         }
         onLoaded: {
             item.settings.label = ""
-            item.settings.alternateLabel = ""
+            if ("alternateLabel" in item.settings) item.settings.alternateLabel = ""
         }
     }
 }

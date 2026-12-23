@@ -49,6 +49,8 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
                 .NetworkTraffic => "NetworkTraffic"
                 .Bin => "Bin"
                 .Battery => "Battery"
+                .Volume => "Volume"
+                .Microphone => "Microphone"
                 .PowerPlan => "PowerPlan"
             }
         }

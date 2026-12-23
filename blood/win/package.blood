@@ -1,11 +1,12 @@
 /// Windows, as YASB needs it: `Machine` for readings, `Desktop` for windows and monitors, `Pipe` for
-/// commands. All of it is Win32 called from Blood; there is no C here.
+/// commands. The Core Audio COM calls use a Windows SDK shim.
 Package {
     name: "yasb.win"
     caps: []
     deps: [Dep { name: "yasb.core" }]
     ffi: Ffi {
         symbols: [
+            "yasb_audio",
             "GetIpAddrTable", "GetLogicalDrives", "GetDriveTypeW", "GetVolumeInformationW", "GetKeyboardLayoutList",
             "GetKeyState", "PostMessageW", "ShellExecuteW", "SHEmptyRecycleBinW",
             "MessageBeep", "PowerEnumerate", "PowerReadFriendlyName", "PowerGetActiveScheme",

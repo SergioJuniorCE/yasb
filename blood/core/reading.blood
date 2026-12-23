@@ -17,6 +17,7 @@ pub enum Reading {
     Language { tag: str, name: str }
     Bin { count: u64, bytes: u64 }
     Plan { name: str }
+    Audio { device: str, volume: u64, muted: bool }
     Missing
 }
 
@@ -158,6 +159,11 @@ pub fn Widget.face(w: Widget) -> Face {
             for i in cut..tag.len() { if tag.byte(i) == '-' { at = i + 1 } }
             f.text("lang[country_code]", tag[at..tag.len()].clone())
             f.text("lang[full_name]", name)
+        }
+        .Audio { device, volume, muted } => {
+            f.text("device", device)
+            f.text("level", if muted { "mute" } else { "$volume%" })
+            f.num("volume", volume.to_f64())
         }
         .Plan { name } => f.text("active_plan", name)
         .Bin { count, bytes } => {

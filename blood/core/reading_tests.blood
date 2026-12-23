@@ -82,3 +82,16 @@ test "power plan name and alternate label" {
     plan.alternate = true
     assert plan.face().text == "Power Plan"
 }
+
+test "audio labels show the active device, level and mute state" {
+    for kind in [Kind.Volume, Kind.Microphone] {
+        let w = widget(kind)
+        assert !w.face().shown
+        w.take(.Audio { device: "USB Audio", volume: 72, muted: false })
+        assert w.face().text == "72%"
+        w.take(.Audio { device: "USB Audio", volume: 72, muted: true })
+        assert w.face().text == "mute"
+        w.alternate = true
+        assert w.face().text == "USB Audio"
+    }
+}

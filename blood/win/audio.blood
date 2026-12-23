@@ -1,0 +1,82 @@
+namespace yasb.win
+
+pub struct SoundDevice { pub id: str, pub name: str, pub current: bool }
+pub struct SoundApp { pub key: str, pub name: str, pub volume: u64, pub muted: bool }
+pub struct Sound {
+    pub available: bool = false
+    pub name: str = ""
+    pub volume: u64 = 0
+    pub muted: bool = false
+    pub devices: Vec<SoundDevice> = []
+    pub apps: Vec<SoundApp> = []
+}
+
+pub enum AudioAction {
+    Sample
+    Toggle
+    Level { percent: u64 }
+    Device { id: str }
+    AppLevel { key: str, percent: u64 }
+    AppMute { key: str, muted: bool }
+}
+
+/// One SDK Row is 322 words. No borrowed pointers survive the call.
+pub fn audio(input: bool, action: AudioAction, details: bool) -> Sound needs { Raw } {
+    if !(std.os.target() is .Windows) { return Sound {} }
+    let cap = if details { 128u32 } else { 1u32 }
+    let rows = words(cap.to_u64() * 322)
+    let value = 0u64
+    let target = ""
+    let op: u32 = match action {
+        .Sample => 0
+        .Toggle => 1
+        .Level { percent } => { value = percent; 2 }
+        .Device { id } => { target = id.clone(); 3 }
+        .AppLevel { key, percent } => { target = key.clone(); value = percent; 4 }
+        .AppMute { key, muted } => { target = key.clone(); if muted { value = 1 }; 5 }
+    }
+    let count = Raw.audio(if input { 1 } else { 0 }, op, std.num.min(value, 100).to_u32(), wide(target), mut rows, cap)
+    if count == 0 || count > cap { return Sound {} }
+    let result = Sound {
+        available: word32(rows, 12) != 0, name: text_at(rows, 2064, 256)
+        volume: word32(rows, 4).to_u64(), muted: word32(rows, 8) != 0
+    }
+    for i in 1..count.to_u64() {
+        let at = i * 2576
+        let pid = word32(rows, at)
+        let key = text_at(rows, at + 16, 1024)
+        if key.is_empty() { continue }
+        if pid == 0 {
+            result.devices.push(SoundDevice {
+                id: move key, name: text_at(rows, at + 2064, 256), current: word32(rows, at + 12) != 0
+            })
+        } else {
+            let name = exe_of(pid)
+            result.apps.push(SoundApp {
+                key: move key, name: if name.is_empty() { "PID $pid" } else { move name }
+                volume: word32(rows, at + 4).to_u64(), muted: word32(rows, at + 8) != 0
+            })
+        }
+    }
+    result
+}
+
+/// The final field can contain spaces, including a full executable path.
+pub fn audio_command(line: str) -> Option<AudioAction> {
+    if line == "refresh" { return .Some(.Sample) }
+    if line == "toggle" { return .Some(.Toggle) }
+    let cmd = (try std.text.split_once(line, " ")).ok() ?? return .None
+    if cmd.after.is_empty() { return .None }
+    if cmd.before == "device" { return .Some(.Device { id: cmd.after.clone() }) }
+    if cmd.before == "level" {
+        let percent = (try std.num.parse_u64(cmd.after)).ok() ?? return .None
+        if percent <= 100 { return .Some(.Level { percent }) }
+        return .None
+    }
+    let args = (try std.text.split_once(cmd.after, " ")).ok() ?? return .None
+    if args.after.is_empty() { return .None }
+    let n = (try std.num.parse_u64(args.before)).ok() ?? return .None
+    if cmd.before == "app-level" && n <= 100 { return .Some(.AppLevel { key: args.after.clone(), percent: n }) }
+    if cmd.before == "app-mute" && n <= 1 { return .Some(.AppMute { key: args.after.clone(), muted: n == 1 }) }
+    .None
+}

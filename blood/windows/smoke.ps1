@@ -124,6 +124,8 @@ bars:
             @{ widget = "Disk"; title = "Disk" }
             @{ widget = "NetworkTraffic"; title = "Network Traffic" }
             @{ widget = "Language"; title = "Keyboard layouts" }
+            @{ widget = "Volume"; title = "Volume" }
+            @{ widget = "Microphone"; title = "Microphone" }
             @{ widget = "PowerPlan"; title = "Power Plans" }
         )) {
             $number++

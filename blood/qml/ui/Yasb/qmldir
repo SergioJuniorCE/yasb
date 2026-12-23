@@ -17,3 +17,6 @@ TimeZones 1.0 TimeZones.qml
 singleton PowerPlans 1.0 PowerPlans.qml
 singleton ClockStore 1.0 ClockStore.qml
 singleton Usage 1.0 Usage.qml
+AudioEndpoint 1.0 AudioEndpoint.qml
+AudioOutput 1.0 AudioOutput.qml
+AudioInput 1.0 AudioInput.qml

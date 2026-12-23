@@ -21,6 +21,10 @@ Item {
         const active = widgets[5].item
         const bin = widgets[6].item
         const plan = widgets[7].item
+        const volume = widgets[8].item
+        const mic = widgets[9].item
+        verify("volume", volume.format("{device} {level}") === "Speakers 73%")
+        verify("microphone", mic.format("{device} {level}") === "USB Mic mute")
         verify("CPU and memory", cpu.text === "42%" && memory.text === "75%")
         verify("custom theme", custom.text === "#ffcc00")
         verify("clock", clock.text.length > 0)
@@ -33,7 +37,7 @@ Item {
         verify("alternate label", active.tracker.text.includes("Editor"))
         verify("bin", !bin.empty && bin.description.includes("4.0 KB"))
         verify("power plan", plan.activePlan === "Balanced")
-        for (const widget of [cpu, memory, disk, language, network, battery, plan]) widget.togglePopup()
+        for (const widget of [cpu, memory, disk, language, network, battery, plan, volume, mic]) widget.togglePopup()
         clock.toggleCalendar()
         ClockStore.runTimer(60, "Demo")
         const id = ClockStore.timers[0].id
