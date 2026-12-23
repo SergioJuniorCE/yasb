@@ -340,7 +340,7 @@ int wmain(int argc, wchar_t** argv) {
         Note::ToastNotification toast(xml);
         toast.Failed([](auto&&, const Note::ToastFailedEventArgs& e) { std::printf("toast refused: %08x\n", unsigned(e.ErrorCode().value)); std::fflush(stdout); });
         int setting = -1;
-        try { setting = int(notifier.Setting()); notifier.Show(toast); }
+        try { notifier.Show(toast); setting = int(notifier.Setting()); }
         catch (const winrt::hresult_error& e) { std::printf("toast error: %08x\n", unsigned(e.code().value)); }
         std::printf("toast setting: %d\n", setting);
     };
