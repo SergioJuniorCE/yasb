@@ -33,7 +33,7 @@ Run `.\yasbc.exe stop` before switching builds.
   accepts those names and shows nothing for them. Click a label in the Blood UI build to switch
   between its normal and alternate text.
 - Bars reload when the config, a theme, a widget file, the monitors or Windows' colours change.
-- `yasbc stop | reload | show-bar | hide-bar | toggle-bar [--screen NAME] | monitor-info | readings`.
+- `yasbc stop | enable-autostart [--user-qml] | disable-autostart | reload | show-bar | hide-bar | toggle-bar [--screen NAME] | monitor-info | readings`.
   `readings` prints what every widget measures, without a bar.
 
 The config folder is `%YASB_CONFIG_HOME%`, or `%USERPROFILE%\.config\yasb`. **That is the Python
@@ -97,7 +97,7 @@ QuickLaunch's providers are JavaScript (`qml/ui/Yasb/quick`), as are the request
 GlazewmWorkspaces and QuickLaunch make with Qt's network classes, so the bar never waits for them.
 What providers need of Windows they ask of Blood, and `windows/quick.cpp` answers. Windows' COM and WinRT interfaces are called from the C++ files in `windows`. The rest is Blood.
 
-The bar menu supports reload and exit. Native popup blur is unavailable.
+The bar menu supports reload, starting with Windows and exit. Native popup blur is unavailable.
 Default popups have an opaque background for readability.
 
 To load **trusted** QML from your config folder, start `.\yasb.exe --user-qml`. QML runs code in
@@ -159,7 +159,7 @@ but bars open without one. There is no setup wizard; a first run writes a defaul
 
 - Energy saver and power mode controls, and GlazeWM's tiling direction and binding mode.
 - Other popups and context menu actions, custom layouts, addon management, cloud, the updater,
-  autostart, and the rest of `yasbc`.
+  and the rest of `yasbc`.
 
 ## Building
 

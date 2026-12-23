@@ -12,6 +12,9 @@ pub const HELP: str = """
       yasbc hide-bar   [--screen NAME]
       yasbc toggle-bar [--screen NAME]
       yasbc monitor-info                list the screens
+      yasbc enable-autostart [--user-qml]
+                                        start the bar with Windows
+      yasbc disable-autostart
       yasbc readings                    print what each widget measures now
       yasbc --version
 
@@ -45,6 +48,20 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Clock, yasb.win.
     match line {
         "" | "help" | "-h" | "--help" => { say(HELP.trim()); return 0 }
         "-v" | "--version" => { say("yasbc $VERSION"); return 0 }
+        "enable-autostart" | "enable-autostart --user-qml" => {
+            if yasb.win.set_autostart(true, line.contains("--user-qml")) == .On { say("YASB starts with Windows"); return 0 }
+            std.sys.Stdio.eprintln("yasbc: could not turn it on. Is yasb.exe beside yasbc.exe?")
+            return 1
+        }
+        "disable-autostart" => {
+            let text = match yasb.win.set_autostart(false, false) {
+                .Off => { say("YASB does not start with Windows"); return 0 }
+                .Taken => "another YASB starts with Windows, and was left alone"
+                _ => "Windows refused"
+            }
+            std.sys.Stdio.eprintln("yasbc: $text")
+            return 1
+        }
         "readings" => { readings(); return 0 }
         "monitor-info" => {
             for s in yasb.win.screens() {

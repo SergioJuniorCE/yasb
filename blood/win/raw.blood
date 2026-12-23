@@ -49,6 +49,8 @@ pub shareable extern service Raw {
     @target(os = "windows")
     fn user(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_user";
     @target(os = "windows")
+    fn autostart(what: u32, @ptr args: [u16]) -> u32 = "yasb_autostart";
+    @target(os = "windows")
     fn power(action: u32) -> u32 = "yasb_power";
     @target(os = "windows")
     fn icon(hwnd: u64, @ptr path: [u16], size: u32, @ptr mut out: [u8], cap: u32) -> u32 = "yasb_icon";

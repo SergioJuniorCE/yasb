@@ -7,5 +7,6 @@ test "exit codes" {
         assert run(["explode"]) == 2
         // No bar to answer
         assert run(["stop"]) == 1
+        assert run(["enable-autostart"]) == 1 && run(["enable-autostart", "now"]) == 2
     }
 }

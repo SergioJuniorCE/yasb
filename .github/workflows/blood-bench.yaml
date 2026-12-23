@@ -1,0 +1,53 @@
+name: Blood benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: 'Blood workflow run whose builds to measure', required: true }
+  push:
+    branches: [blood-rewrite]
+    paths: ['blood/bench/**', '.github/workflows/blood-bench.yaml']
+
+permissions: { contents: read, actions: read }
+
+jobs:
+  bench:
+    name: YASB and Blood on one machine
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.15', allow-prereleases: true }
+      - name: Build the original as its own workflow does
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          python -m venv venv
+          ./venv/Scripts/Activate.ps1
+          python -m pip install --quiet --upgrade pip
+          pip install --quiet .[packaging]
+          cd src
+          python build.py build
+      - name: Get the other builds
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $ErrorActionPreference = 'Stop'
+          $run = '${{ inputs.run }}'
+          if (-not $run) { $run = gh run list -w blood.yaml -b blood-rewrite -s success -L 1 --json databaseId -q '.[0].databaseId' }
+          echo "Blood run $run"
+          gh run download $run -n yasb-windows-x64 -D bench/ui
+          gh run download $run -n yasb-qt-windows-x64 -D bench/qt
+          gh release download v2.1.0 -R amnweb/yasb -p yasb-2.1.0-x64.msi -D bench
+          $msi = Start-Process msiexec -ArgumentList '/a', "$pwd\bench\yasb-2.1.0-x64.msi", '/qn', "TARGETDIR=$pwd\bench\old" -Wait -PassThru
+          if ($msi.ExitCode) { throw "msiexec: $($msi.ExitCode)" }
+          "OLD=$((Get-ChildItem bench/old -Recurse -Filter yasb.exe | Select-Object -First 1).DirectoryName)" >> $env:GITHUB_ENV
+      - name: Measure
+        run: |
+          $apps = [ordered] @{ 'Python 3.0' = 'src/dist'; 'Python 2.x' = $env:OLD; 'Blood + Qt Quick' = 'bench/qt'; 'Blood UI' = 'bench/ui' }
+          blood/bench/bench.ps1 -Apps $apps -Out results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: benchmark, path: results }

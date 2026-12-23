@@ -56,6 +56,10 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
             if message == "reload" { let _ = s.load() }
             handle_event(mut services, mut s, message, now)
             action(mut s, message)
+            if message == "autostart on" || message == "autostart off" {
+                if yasb.win.set_autostart(message == "autostart on", s.user_qml) == .Refused { s.log.say("Windows refused to change what starts with it") }
+            }
+            if message.starts_with("autostart") { qt.boolean("autostart", yasb.win.autostart() == .On) }
             dirty = true
         }
         if s.quit { break }

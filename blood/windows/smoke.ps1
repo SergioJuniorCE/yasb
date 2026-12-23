@@ -51,6 +51,19 @@ Yasbc --version | Out-Null
 Yasbc readings | Out-Null
 Yasbc monitor-info | Out-Null
 
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Entry { (Get-ItemProperty $run -Name YASB -ErrorAction SilentlyContinue).YASB }
+Yasbc enable-autostart | Out-Null
+if ((Entry) -ne "`"$Bin\yasb.exe`"") { throw "Autostart is $(Entry)" }
+Yasbc enable-autostart --user-qml | Out-Null
+if ((Entry) -ne "`"$Bin\yasb.exe`" --user-qml") { throw "Autostart is $(Entry)" }
+Yasbc disable-autostart | Out-Null
+if (Entry) { throw 'Autostart is still on' }
+Set-ItemProperty $run -Name YASB -Value 'C:\other\yasb.exe'
+& "$Bin/yasbc.exe" disable-autostart 2>$null
+if (-not (Entry)) { throw "Another program's autostart is gone" }
+Remove-ItemProperty $run -Name YASB
+
 # A pin of YASB 3's, which the taskbar starts from
 if ($Player) {
     $pins = Join-Path $env:LOCALAPPDATA 'YASB\services\taskbar\pins.json'

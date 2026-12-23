@@ -106,6 +106,37 @@ extern "C" unsigned yasb_user(char* out, unsigned cap) {
 }
 
 // The order is that of `power_action` in Blood.
+// Starting with Windows, by the Run key YASB 3 uses. 0 asks, 1 turns it on with these arguments, 2 turns it off.
+// The answer: 0 off, 1 on, 2 another program has the entry, 3 Windows refused.
+extern "C" unsigned yasb_autostart(unsigned what, PCWSTR args) {
+    constexpr auto run = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    // Task Manager keeps here what the user turned off, with an odd first byte
+    constexpr auto approved = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+    constexpr auto name = L"YASB";
+    wchar_t path[MAX_PATH];
+    const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (!n || n == MAX_PATH) return 3;
+    // yasbc.exe is beside it
+    std::wstring exe(path, n);
+    exe = exe.substr(0, exe.find_last_of(L'\\') + 1) + L"yasb.exe";
+    const std::wstring own = L'"' + exe + L'"';
+    if (what == 1) {
+        if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return 3;
+        const std::wstring line = *args ? own + L' ' + args : own;
+        if (RegSetKeyValueW(HKEY_CURRENT_USER, run, name, REG_SZ, line.c_str(), DWORD((line.size() + 1) * sizeof(wchar_t)))) return 3;
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, approved, name);
+        return 1;
+    }
+    wchar_t line[2048];
+    DWORD size = sizeof line;
+    if (RegGetValueW(HKEY_CURRENT_USER, run, name, RRF_RT_REG_SZ, nullptr, line, &size)) return 0;
+    if (_wcsnicmp(line, own.c_str(), own.size()) && _wcsicmp(line, exe.c_str())) return 2;
+    if (what == 2) return RegDeleteKeyValueW(HKEY_CURRENT_USER, run, name) ? 3 : 0;
+    BYTE state[12]{};
+    size = sizeof state;
+    if (!RegGetValueW(HKEY_CURRENT_USER, approved, name, RRF_RT_REG_BINARY, nullptr, state, &size) && state[0] & 1) return 0;
+    return 1;
+}
 extern "C" unsigned yasb_power(unsigned action) {
     switch (action) {
     case 1: return LockWorkStation() != 0;
