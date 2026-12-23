@@ -48,9 +48,11 @@ Instantiator {
 
         function slots() {
             const slots = {}
+            const vertical = modelData.edge === "left" || modelData.edge === "right"
             for (const item of modelData.items) {
                 const kind = item.kind
-                const path = kind === "Face" ? "Face.qml" : "Yasb/Widgets/" + kind + "/" + kind + ".qml"
+                const path = kind === "Face" ? "Face.qml"
+                    : vertical ? "SideMonitor.qml" : "Yasb/Widgets/" + kind + "/" + kind + ".qml"
                 if (!slots[item.slot]) slots[item.slot] = []
                 slots[item.slot].push({ index: item.index, color: item.color, name: kind, url: item.file ? localFile(item.file) : Qt.resolvedUrl(path) })
             }

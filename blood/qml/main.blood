@@ -15,7 +15,7 @@ priv fn action(mut s: yasb.runtime.State, message: str) {
     }
 }
 
-priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock, std.sys.Stdio } {
+priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let pipe = yasb.win.Server.open()
     defer pipe.close()
     defer s.close()
