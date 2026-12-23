@@ -134,8 +134,8 @@ bars:
             @{ widget = "ServerMonitor"; title = "Server Monitor" }
             if ($Player) { @{ widget = "Media"; title = "Now playing" } }
             # Only Escape is ever pressed in the power menu
-            @{ widget = "PowerMenu"; title = "Power Menu"; keys = "{ESC}" }
-            if ($Player) { @{ widget = "WindowSwitcher"; title = "Window Switcher"; keys = "{ENTER}"; switches = $true } }
+            @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
+            if ($Player) { @{ widget = "WindowSwitcher"; title = "Window Switcher"; press = "{ENTER}"; switches = $true } }
         )) {
             $number++
             $widget = $example.widget
@@ -162,8 +162,8 @@ bars:
             }
             Start-Sleep -Milliseconds 500
             Shot $widget
-            if ($example.keys) {
-                [Windows.Forms.SendKeys]::SendWait($example.keys)
+            if ($example.press) {
+                [Windows.Forms.SendKeys]::SendWait($example.press)
                 Wait-For "$widget closes" { [Native.Win]::FindWindowW([NullString]::Value, $example.title) -eq 0 -or
                     -not [Native.Win]::IsWindowVisible([Native.Win]::FindWindowW([NullString]::Value, $example.title)) }
             }
