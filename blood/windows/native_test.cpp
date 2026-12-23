@@ -2,7 +2,6 @@
 // --window as an ordinary window, and with --tray as a notification icon.
 #include "common.h"
 #include "hidpp_test.h"
-#include <shobjidl.h>
 #include "wallpaper_layout.h"
 #include <shellapi.h>
 #include <systemmediatransportcontrolsinterop.h>
@@ -62,6 +61,8 @@ unsigned yasb_wallpaper_set(PCWSTR, int, PCWSTR, unsigned);
 void yasb_wallpaper_small(PCWSTR, unsigned, unsigned, PCWSTR);
 unsigned yasb_wallpaper_made(char*, unsigned);
 void yasb_run_hidden(PCWSTR);
+void yasb_quick_ask(unsigned, PCWSTR, PCWSTR);
+unsigned yasb_quick_answer(char*, unsigned);
 unsigned yasb_start_apps(char*, unsigned);
 unsigned yasb_start_run(unsigned, PCWSTR);
 void yasb_hotkeys(const unsigned*, unsigned);
@@ -444,38 +445,60 @@ int wmain(int argc, wchar_t** argv) {
         const bool set = waitFor([&] { const auto s = read(yasb_wallpapers); return s.starts_with("0\x1f" "0\x1f") && s.find("\x1f" + now + "\x1f") != std::string::npos; });
         std::printf("%s\n", read(yasb_wallpapers).c_str());
         expect(set, "and set");
-        wchar_t shown[MAX_PATH]{};
-        SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, shown, 0);
-        std::wprintf(L"shown: %s\n", shown);
-    }
-    {
-        winrt::com_ptr<IDesktopWallpaper> w = winrt::create_instance<IDesktopWallpaper>(__uuidof(DesktopWallpaper), CLSCTX_ALL);
-        DESKTOP_SLIDESHOW_STATE state{};
-        std::printf("status %lx %x\n", w->GetStatus(&state), unsigned(state));
-        std::printf("enable %lx\n", w->Enable(TRUE));
-        std::printf("set %lx\n", w->SetWallpaper(nullptr, (walls / L"more" / L"two.bmp").c_str()));
-        pump(1500);
-        PWSTR is = nullptr;
-        w->GetWallpaper(nullptr, &is);
-        std::wprintf(L"is %s\n", is ? is : L"(none)");
-        std::printf("spi %d %lu\n", SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, const_cast<wchar_t*>((walls / L"one.bmp").c_str()), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE), GetLastError());
-        pump(1500);
-        w->GetWallpaper(nullptr, &is);
-        std::wprintf(L"is %s\n", is ? is : L"(none)");
-        HKEY key{};
-        for (PCWSTR at : {L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\ActiveDesktop"}) {
-            for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
-                wchar_t v[300]{}; DWORD n = sizeof v;
-                std::wprintf(L"policy %ld %s\n", RegGetValueW(root, at, L"Wallpaper", RRF_RT_REG_SZ, nullptr, v, &n), v);
-            }
-        }
-        (void)key;
+        expect(waitFor([&] {
+            wchar_t shown[MAX_PATH]{};
+            SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, shown, 0);
+            const auto s = read(yasb_wallpapers);
+            return shown == path && s.find("\x1f" + now + "\x1f\x1e", s.find('\x1e')) != std::string::npos;
+        }), "and Windows shows it");
     }
     expect(yasb_wallpaper_set(L"C:\\none.png", -1, L"", 0) == 0, "one that isn't there is not");
     const auto written = own().replace_filename(L"told me.txt");
     std::filesystem::remove(written);
     yasb_run_hidden((L"echo hi> \"" + written.wstring() + L"\"").c_str());
     expect(waitFor([&] { return std::filesystem::exists(written); }), "a command runs");
+
+    const auto ask = [&](PCWSTR what, const std::wstring& with) {
+        static unsigned id = 0;
+        yasb_quick_ask(++id, what, with.c_str());
+        const std::string head = std::to_string(id) + "\x1f\x1e";
+        std::string said;
+        const bool ok = waitFor([&] { const unsigned n = yasb_quick_answer(text, sizeof text); if (n) said.assign(text, n); return said.starts_with(head); })
+            || waitFor([&] { const unsigned n = yasb_quick_answer(text, sizeof text); if (n) said.assign(text, n); return said.starts_with(head); });
+        std::printf("%s: %s\n", winrt::to_string(what).c_str(), said.substr(0, 700).c_str());
+        expect(ok, "Quick Launch has an answer");
+        return said.substr(head.size());
+    };
+    const std::wstring here = walls.wstring();
+    std::string got = ask(L"files", L"disk\x1f" "10\x1f" + here + L"\\ TWO");
+    expect(got.starts_with("disk\x1f\x1e") && got.find("two.bmp\x1f" "0\x1f" "600054\x1f") != std::string::npos && got.find("one.bmp") == std::string::npos, "a file is found");
+    expect(ask(L"files", L"disk\x1f" "10\x1f" + here + L"\\ *.bmp").find("one.bmp") != std::string::npos, "by a pattern");
+    expect(ask(L"files", L"auto\x1f" "5\x1fnotepad").find("notepad") != std::string::npos, "anywhere");
+    ask(L"files", L"index\x1f" "5\x1fnotepad");
+    expect(ask(L"processes", L"").find("\x1f") != std::string::npos, "processes");
+    STARTUPINFOW start{sizeof start};
+    PROCESS_INFORMATION made_{};
+    wchar_t sleeper[] = L"ping.exe -n 60 127.0.0.1";
+    expect(CreateProcessW(nullptr, sleeper, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &start, &made_), "a process to end");
+    const std::wstring pid = std::to_wstring(made_.dwProcessId);
+    pump(300);
+    expect(ask(L"kill", pid + L"\x1fother.exe").starts_with("0"), "not under another name");
+    expect(ask(L"kill", pid + L"\x1fPING.EXE").starts_with("1") && WaitForSingleObject(made_.hProcess, 3000) == WAIT_OBJECT_0, "and it ends");
+    got = ask(L"ports", L"");
+    expect(got.find("LISTENING") != std::string::npos && got.find("udp") != std::string::npos, "ports");
+    expect(ask(L"adapters", L"").find("255.") != std::string::npos, "adapters");
+    expect(ask(L"dns", L"localhost").find("127.0.0.1") != std::string::npos, "a lookup");
+    expect(ask(L"write", here + L"\\made\\a.txt\x1fone\n\u00c0").starts_with("1") && ask(L"read", here + L"\\made\\a.txt") == "one\n\xc3\x80\x1f\x1e", "a file is written and read");
+    expect(ask(L"list", here).find("more\x1f" "1\x1f") != std::string::npos, "a folder is listed");
+    expect(ask(L"run", L"cmd.exe /c echo hi& exit 3\x1f" "5000").starts_with("3\x1fhi"), "a command is heard");
+    expect(ask(L"hash", L"abc").find("900150983cd24fb0d6963f7d28e17f72\x1f" "a9993e364706816aba3e25717850c26c9cd0d89d\x1f" "ba7816bf") == 0, "hashes");
+    expect(ask(L"random", L"16").size() == 34, "random bytes");
+    expect(ask(L"control-panel", L"").find("Microsoft.") != std::string::npos, "Control Panel");
+    ask(L"clipboard", L"list\x1f" "10");
+    expect(ask(L"colors", L"3").size() == 9 * 8 + 1, "colours around the mouse");
+    yasb_start_reads();
+    expect(waitFor([&] { return yasb_start_reads() > 0; }) || waitFor([&] { return yasb_start_reads() > 0; }), "Start's apps");
+    expect(ask(L"describe", L"").find("Microsoft") != std::string::npos, "and what they are");
 
     const auto shims = own().parent_path() / L"scoop" / L"shims";
     std::filesystem::create_directories(shims);

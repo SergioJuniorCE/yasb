@@ -381,10 +381,22 @@ class Stage {
         if (std::exchange(applied, true)) return;
         yasb::attempt([&] {
             check_hresult(desktop()->SetWallpaper(monitor.empty() ? nullptr : monitor.c_str(), path.c_str()));
-            lookAtScreens();
-            const std::lock_guard guard(lock);
-            ++sets;
-            setPath = path;
+            {
+                const std::lock_guard guard(lock);
+                ++sets;
+                setPath = path;
+            }
+            // Windows takes a moment to say so itself
+            yasb::aside([path = yasb::utf8(path)] {
+                for (int i = 0; i < 20; ++i) {
+                    lookAtScreens();
+                    {
+                        const std::lock_guard guard(lock);
+                        if (current.find('\x1f' + path + '\x1f') != std::string::npos) return;
+                    }
+                    Sleep(250);
+                }
+            });
         });
         playing = false;
     }
