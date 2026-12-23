@@ -1,0 +1,23 @@
+namespace yasb.win
+
+test "a cell's voltage" {
+    assert cell_percent(5000) == 100 && cell_percent(4186) == 100 && cell_percent(3500) == 0 && cell_percent(100) == 0
+    assert cell_percent(3811) == 50 && cell_percent(3835) == 55 && cell_percent(4067) == 90
+}
+
+test "every way a battery is told" {
+    assert charge(0x1004, true, 80, 8, 0) == Charge { percent: 80, level: "full", source: "percent" }
+    assert charge(0x1004, false, 0, 2, 1) == Charge { level: "low", charging: true, source: "level" }
+    assert charge(0x1000, false, 50, 20, 0) == Charge { percent: 50, level: "good", source: "steps" }
+    assert charge(0x1000, true, 0, 0, 1) == Charge { charging: true, source: "percent" }
+    assert charge(0x1000, true, 10, 0, 3).percent == 100
+    let v = charge(0x1001, true, 0x0f, 0x13, 0x80)
+    assert v.voltage == 3859 && v.percent == 60 && v.charging && !v.full
+    assert charge(0x1001, true, 0x0d, 0xac, 0x20).level == "critical" && charge(0, true, 1, 1, 1) == Charge {}
+}
+
+test "devices that are here come first" {
+    let j = logitech_json(records("2\u{1f}\u{1e}a#1\u{1f}Alpha\u{1f}3\u{1f}receiver\u{1f}0\u{1f}4100\u{1f}1\u{1f}40\u{1f}4\u{1f}0\u{1f}\u{1e}b#255\u{1f}Zed \"x\"\u{1f}8\u{1f}usb\u{1f}1\u{1f}0\u{1f}1\u{1f}0\u{1f}0\u{1f}0\u{1f}\u{1e}"))
+    assert j.starts_with("{\"refreshed\":2,\"devices\":[{\"id\":\"b#255\",\"name\":\"Zed \\\"x\\\"\",\"kind\":\"headset\"")
+    assert j.contains("\"kind\":\"mouse\",\"connection\":\"receiver\",\"online\":false,\"percent\":40") && logitech_json([]) == "{}"
+}

@@ -1,0 +1,88 @@
+/// What the batteries of Logitech's devices say. The C++ helper asks them; reading the answers is here.
+namespace yasb.win
+
+@derive(Eq, Show)
+pub struct Charge {
+    /// -1 with only a level, or while it can't be measured
+    pub percent: i64 = -1
+    pub level: str = ""
+    pub charging: bool = false
+    pub full: bool = false
+    /// Thousandths of a volt, or -1
+    pub voltage: i64 = -1
+    pub source: str = ""
+}
+
+/// The percentage of a lithium cell at this voltage, from Solaar's measurements.
+pub fn cell_percent(mv: i64) -> i64 {
+    let curve: Vec<(i64, i64)> = [(4186, 100), (4067, 90), (3989, 80), (3922, 70), (3859, 60), (3811, 50), (3778, 40), (3751, 30), (3717, 20), (3671, 10), (3646, 5), (3579, 2), (3500, 0)]
+    if mv >= curve[0].0 { return 100 }
+    for i in 1..curve.len() {
+        let low = curve[i]
+        let high = curve[i - 1]
+        if mv >= low.0 { return low.1 + ((mv - low.0) * (high.1 - low.1) * 2 + (high.0 - low.0)) / ((high.0 - low.0) * 2) }
+    }
+    0
+}
+priv fn percent_level(p: i64) -> str { if p >= 90 { "full" } else if p >= 50 { "good" } else if p >= 20 { "low" } else { "critical" } }
+priv fn within_hundred(n: i64) -> i64 { if n > 100 { 100 } else { n } }
+
+/// `feature` is how the device tells of its battery, and `gauge` whether it measures a percentage.
+pub fn charge(feature: i64, gauge: bool, a: i64, b: i64, c: i64) -> Charge {
+    match feature {
+        0x1004 => {
+            // Percentage, levels, and what it does
+            let level = if b / 8 % 2 == 1 { "full" } else if b / 4 % 2 == 1 { "good" } else if b / 2 % 2 == 1 { "low" } else if b / 1 % 2 == 1 { "critical" } else { "" }
+            let measured = gauge && a > 0
+            Charge {
+                percent: if measured { within_hundred(a) } else { -1 }, level, charging: c == 1 || c == 2, full: c == 3
+                source: if measured { "percent" } else { "level" }
+            }
+        }
+        0x1000 => {
+            let source = if gauge { "percent" } else { "steps" }
+            let charging = c == 1 || c == 2 || c == 4
+            if c == 3 { return Charge { percent: 100, level: "full", full: true, source } }
+            if a == 0 { return Charge { charging, source } }
+            let level = if gauge { percent_level(a) } else if a <= 10 { "critical" } else if a < 30 { "low" } else if a <= 80 { "good" } else { "full" }
+            Charge { percent: within_hundred(a), level, charging, source }
+        }
+        0x1001 => {
+            let mv = a * 256 + b
+            let percent = cell_percent(mv)
+            let power = c >= 128
+            Charge {
+                percent, level: if c / 32 % 2 == 1 { "critical" } else { percent_level(percent) }
+                charging: power && c % 8 == 0, full: power && c % 8 == 1, voltage: mv, source: "voltage"
+            }
+        }
+        _ => Charge {}
+    }
+}
+priv fn kind_name(n: i64) -> str {
+    let names = ["keyboard", "remote", "numpad", "mouse", "touchpad", "trackball", "presenter", "receiver", "headset", "webcam", "steering wheel", "joystick", "gamepad", "dock", "speaker", "microphone"]
+    if n >= 0 && n < 16 { names[n.to_u64()].clone() } else { "" }
+}
+
+/// Those that are here first, by name.
+pub fn logitech_json(rows: Vec<Vec<str>>) -> str {
+    if rows.is_empty() || rows[0].len() != 1 { return "{}" }
+    let sorted: Vec<(str, str)> = []
+    for i in 1..rows.len() {
+        let r = rows[i]
+        if r.len() != 10 { continue }
+        let c = charge(number(r, 5), number(r, 6) != 0, number(r, 7), number(r, 8), number(r, 9))
+        let d = "{\"id\":${yasb.quoted(r[0])},\"name\":${yasb.quoted(r[1].trim())},\"kind\":\"${kind_name(number(r, 2))}\",\"connection\":${yasb.quoted(r[3])},\"online\":${yes(r, 4)},"
+        d.push("\"percent\":${c.percent},\"level\":\"${c.level}\",\"charging\":${c.charging},\"full\":${c.full},\"voltage\":${c.voltage},\"source\":\"${c.source}\"}")
+        sorted.push(("${if number(r, 4) != 0 { "0" } else { "1" }}${std.text.ascii_lower_str(r[1])}\u{1}${r[0]}", move d))
+    }
+    sorted.sort()
+    "{\"refreshed\":${number(rows[0], 0)},\"devices\":[${std.text.join([s.1.clone() for s in sorted], ",")}]}"
+}
+pub fn logitech_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(65536)
+    let size = Raw.logitech(mut data, 65536)
+    received(data, size)
+}
+pub fn logitech_refresh() needs { Raw } { if std.os.target() is .Windows { Raw.logitech_refresh() } }

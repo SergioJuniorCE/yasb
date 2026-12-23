@@ -13,6 +13,22 @@ pub fn address(h: Option<Handle>) -> u64 { match h { .Some(x) => x.addr, .None =
 
 pub shareable extern service Raw {
     @target(os = "windows")
+    fn logitech(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_logitech";
+    @target(os = "windows")
+    fn logitech_refresh() = "yasb_logitech_refresh";
+    @target(os = "windows")
+    fn loopback_open(slot: u32, @ptr device: [u16]) = "yasb_loopback_open";
+    @target(os = "windows")
+    fn loopback_close(slot: u32) = "yasb_loopback_close";
+    @target(os = "windows")
+    fn loopback(slot: u32, @ptr mut out: [i32], cap: u32) = "yasb_loopback";
+    @target(os = "windows")
+    fn updates_check(source: u32) -> u32 = "yasb_updates_check";
+    @target(os = "windows")
+    fn updates(source: u32, @ptr mut out: [u8], cap: u32) -> u32 = "yasb_updates";
+    @target(os = "windows")
+    fn updates_run(source: u32, @ptr script: [u16]) = "yasb_updates_run";
+    @target(os = "windows")
     fn user(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_user";
     @target(os = "windows")
     fn power(action: u32) -> u32 = "yasb_power";

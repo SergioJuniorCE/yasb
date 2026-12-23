@@ -59,6 +59,26 @@ pub fn State.qml_file(s: State, folder: str, name: str) -> str needs { std.sys.F
     (try std.sys.Fs.resolve(path)).ok() ?? ""
 }
 
+/// The built-in widgets a QML file makes, such as `Clock { … }`.
+pub fn qml_widgets(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let word = ""
+    let spaced = false
+    for b in std.bytes.of_str(text) {
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') {
+            if spaced { word = "" }
+            spaced = false
+            word.push(std.text.from_utf8_lossy([b]))
+        } else if b == ' ' || b == '\n' || b == '\r' || b == '\t' { spaced = true }
+        else {
+            if b == '{' && yasb.kind_of(word) is .Some(_) && !out.contains(word) { out.push(word.clone()) }
+            word = ""
+            spaced = false
+        }
+    }
+    out
+}
+
 /// Everything outside the program that shapes the bars, as one text: the files, and Windows' colours.
 priv fn sources(home: str, config: yasb.Config, user_qml: bool) -> str needs { std.sys.Fs, yasb.win.Raw } {
     let out = yasb.home.read_file("$home/config.yaml") ?? ""
@@ -149,6 +169,16 @@ pub fn State.load(mut s: State) -> yasb.Issues needs { std.sys.Fs, std.sys.Env, 
                 if file is .None && yasb.kind_of(w.widget) is .None && !s.qml_file("widgets", w.widget).is_empty() { continue }
                 if yasb.read_widget(w.widget, file, mut notes) is .Some(settings) {
                     widgets.push(Item { slot: w.slot, widget: yasb.Widget.new(w.widget, settings.clone()) })
+                }
+            }
+            // A widget of the user's own that is made from an original one needs what that one reads. No widget has such
+            // a name, so these are not drawn.
+            for w in c.widgets {
+                if s.qml_file("widgets", w.widget).is_empty() { continue }
+                for name in qml_widgets(yasb.home.read_file(qml_path(s.home, "widgets", w.widget)) ?? "") {
+                    if yasb.kind_of(name) is .Some(kind) {
+                        widgets.push(Item { slot: w.slot, widget: yasb.Widget.new("within $name", yasb.Settings.standard(kind)) })
+                    }
                 }
             }
             let theme = if s.qml_file("themes", c.theme).is_empty() {

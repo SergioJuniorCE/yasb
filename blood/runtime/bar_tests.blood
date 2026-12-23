@@ -6,3 +6,8 @@ test "QML files follow YASB naming and reject paths" {
     assert qml_path("config", "widgets", "vendor.Clock") == "config/widgets/vendor.Clock/Clock.qml"
     assert qml_path("config", "themes", "../other") == ""
 }
+
+test "the widgets a QML file is made from" {
+    assert qml_widgets("import Yasb.Widgets\n\nItem {\n  // Clock, Media\n  Launchpad { settings.hotkey: \"a\" }\n  Cpu\n  { }\n}") == ["Launchpad", "Cpu"]
+    assert qml_widgets("").is_empty()
+}

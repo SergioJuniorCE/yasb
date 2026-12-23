@@ -42,7 +42,7 @@ $jobs | ForEach-Object -ThrottleLimit ([Environment]::ProcessorCount) -Parallel 
 $objs = @(Get-ChildItem $obj -Filter *.obj)
 if ($objs.Count -ne $jobs.Count) { throw "Only $($objs.Count) of $($jobs.Count) files compiled" }
 
-foreach ($name in 'audio', 'desktop', 'gpu', 'servers', 'media', 'taskbar', 'tray', 'desktops', 'brightness', 'start', 'komorebi', 'network', 'bluetooth', 'notifications') {
+foreach ($name in 'audio', 'desktop', 'gpu', 'servers', 'media', 'taskbar', 'tray', 'desktops', 'brightness', 'start', 'komorebi', 'network', 'bluetooth', 'notifications', 'updates', 'loopback', 'logitech') {
     & cl.exe /nologo /std:c++20 /O2 /MD /EHsc /utf-8 /DUNICODE /D_UNICODE /c (Join-Path $PSScriptRoot "$name.cpp") "/Fo$obj\native_$name.obj"
     if ($LASTEXITCODE) { throw "$name.cpp did not compile" }
 }
@@ -56,7 +56,7 @@ if ($LASTEXITCODE -ne 0) { throw 'rc failed' }
 $rsp = Join-Path $obj 'link.rsp'
 @($objs.FullName) + (Join-Path $obj 'app.res') | ForEach-Object { '"' + $_ + '"' } | Set-Content $rsp
 $libs = 'kernel32 synchronization bcrypt ws2_32 legacy_stdio_definitions msvcrt ucrt vcruntime ' +
-        'user32 gdi32 shell32 advapi32 dwmapi shcore iphlpapi psapi pdh powrprof ole32 oleaut32 imm32 ' +
+        'user32 gdi32 shell32 advapi32 dwmapi shcore iphlpapi psapi pdh powrprof hid cfgmgr32 ole32 oleaut32 imm32 ' +
         'd3d12 dxgi dwrite dcomp dxguid' -split ' ' | ForEach-Object { "$_.lib" }
 & lld-link.exe /NOLOGO /Brepro "/SUBSYSTEM:$Subsystem" /ENTRY:mainCRTStartup /STACK:8388608 `
     /NODEFAULTLIB:libcmt /MANIFEST:NO /OPT:REF /OPT:SAFEICF "/OUT:$Out" "@$rsp" @libs @ExtraLibs

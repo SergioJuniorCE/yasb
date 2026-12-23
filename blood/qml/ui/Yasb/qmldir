@@ -50,3 +50,8 @@ singleton WifiWatch 1.0 WifiWatch.qml
 WifiNetworks 1.0 WifiNetworks.qml
 BluetoothMonitor 1.0 BluetoothMonitor.qml
 NotificationCenter 1.0 NotificationCenter.qml
+singleton UpdatesStore 1.0 UpdatesStore.qml
+AvailableUpdates 1.0 AvailableUpdates.qml
+singleton LevelCount 1.0 LevelCount.qml
+AudioLevels 1.0 AudioLevels.qml
+LogitechMonitor 1.0 LogitechMonitor.qml

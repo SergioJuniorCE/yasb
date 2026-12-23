@@ -1,0 +1,200 @@
+/// The visualizer's levels: a spectrum of the newest sound, folded into bands that rise fast and fall slowly.
+namespace yasb.win
+
+pub const SAMPLES: u64 = 512
+priv const SILENT: f64 = 0.001
+
+/// A real transform of 512 samples as a complex one of 256, with a pass that takes the two apart.
+pub struct Spectrum { window: Vec<f64>, order: Vec<u64>, turns: Vec<(f64, f64)>, apart: Vec<(f64, f64)> }
+
+priv fn turn(part: u64, of: u64) -> (f64, f64) {
+    let a = -2.0 * 3.141592653589793 * part.to_f64() / of.to_f64()
+    (std.f64.cos(a), std.f64.sin(a))
+}
+pub fn Spectrum.new() -> Spectrum {
+    let n = SAMPLES
+    let half = n / 2
+    let order: Vec<u64> = []
+    for i in 0..half {
+        let r = 0u64
+        let v = i
+        for _ in 0..8u64 { r = r * 2 + v % 2; v /= 2 }
+        order.push(r)
+    }
+    Spectrum {
+        window: [0.5 - 0.5 * std.f64.cos(2.0 * 3.141592653589793 * i.to_f64() / (n - 1).to_f64()) for i in 0..n]
+        order: move order
+        turns: [turn(k, half) for k in 0..half / 2]
+        apart: [turn(k, n) for k in 0..half]
+    }
+}
+
+/// How strong each frequency is in 512 samples from -1 to 1.
+pub fn Spectrum.strengths(s: Spectrum, sound: Vec<f64>) -> Vec<f64> {
+    let half = SAMPLES / 2
+    if sound.len() != SAMPLES { return [0.0 for _ in 0..half] }
+    let re: Vec<f64> = [sound[2 * i] * s.window[2 * i] for i in s.order]
+    let im: Vec<f64> = [sound[2 * i + 1] * s.window[2 * i + 1] for i in s.order]
+    let size = 2u64
+    while size <= half {
+        let start = 0u64
+        while start < half {
+            for k in 0..size / 2 {
+                let w = s.turns[k * (half / size)]
+                let a = start + k
+                let b = a + size / 2
+                let x = re[b] * w.0 - im[b] * w.1
+                let y = re[b] * w.1 + im[b] * w.0
+                re[b] = re[a] - x
+                im[b] = im[a] - y
+                re[a] += x
+                im[a] += y
+            }
+            start += size
+        }
+        size *= 2
+    }
+    let out: Vec<f64> = []
+    for k in 0..half {
+        let m = if k == 0 { 0 } else { half - k }
+        let even = ((re[k] + re[m]) * 0.5, (im[k] - im[m]) * 0.5)
+        // (z[k] - conj z[m]) * -i/2
+        let odd = ((im[k] + im[m]) * 0.5, (re[m] - re[k]) * 0.5)
+        let w = s.apart[k]
+        let x = even.0 + w.0 * odd.0 - w.1 * odd.1
+        let y = even.1 + w.0 * odd.1 + w.1 * odd.0
+        out.push(std.f64.sqrt(x * x + y * y) / SAMPLES.to_f64())
+    }
+    out
+}
+
+@derive(Copy)
+priv struct Band { from: u64, to: u64, weight: f64 }
+pub struct Bands {
+    bands: Vec<Band>
+    low: f64, high: f64
+    sensitivity: f64
+    auto_gain: bool
+    /// Seconds to rise and to fall
+    rise: f64, fall: f64
+    gain: f64 = 1.0
+    /// Until the first band goes over the top, the gain grows fast
+    first: bool = true
+    now: Vec<f64>
+}
+
+/// A share of the way each sixtieth of a second, as seconds.
+priv fn seconds(share: f64) -> f64 { -1.0 / 60.0 / std.f64.ln(1.0 - share) }
+
+pub struct LevelOptions {
+    pub sensitivity: i64 = 50, pub smoothness: i64 = 55, pub auto_gain: bool = true
+    pub low: i64 = 50, pub high: i64 = 12000
+}
+pub fn Bands.new(count: u64, rate: u32, o: LevelOptions) -> Bands {
+    let smooth = std.f64.clamp(o.smoothness.to_f64() / 100.0, 0.0, 1.0)
+    let most = if o.high < 24000 { o.high } else { 24000 }
+    let least = if o.low < o.high - 1 { o.low } else { o.high - 1 }
+    let b = Bands {
+        bands: [], low: if least > 20 { least.to_f64() } else { 20.0 }, high: most.to_f64()
+        sensitivity: std.f64.clamp(o.sensitivity.to_f64() / 50.0, 0.1, 2.0), auto_gain: o.auto_gain
+        rise: seconds(0.7 - smooth * 0.45), fall: seconds(0.32 - smooth * 0.26)
+        now: [0.0 for _ in 0..count]
+    }
+    b.tune(rate)
+    b
+}
+
+/// Bands get wider with their frequency. Low ones share too few steps of the spectrum, so they are pushed apart.
+pub fn Bands.tune(mut b: Bands, rate: u32) {
+    let half = SAMPLES / 2
+    let count = b.now.len()
+    let top = (if rate == 0 { 48000u32 } else { rate }).to_f64() / 2.0
+    let high = std.f64.max(b.low + 1.0, std.f64.min(top - 1.0, b.high))
+    let step = std.f64.log10(b.low / high) / (1.0 / (count + 1).to_f64() - 1.0)
+    let cuts: Vec<f64> = []
+    let from: Vec<u64> = []
+    for n in 0..count + 1 {
+        let cut = high * std.f64.pow(10.0, (n + 1).to_f64() / (count + 1).to_f64() * step - step)
+        if n > 0 && cuts[n - 1] >= cut { cut = cuts[n - 1] + top * 2.0 / SAMPLES.to_f64() }
+        cuts.push(cut)
+        let place = (cut / top * half.to_f64()).to_u64()
+        // Not the first, which is only how far the sound is off its middle
+        place = if place < 1 { 1 } else if place > half { half } else { place }
+        if n > 0 && place <= from[n - 1] && from[n - 1] < half { place = from[n - 1] + 1 }
+        from.push(place)
+    }
+    b.bands = []
+    for n in 0..count {
+        let end = if from[n + 1] > from[n] + 1 { from[n + 1] } else { from[n] + 1 }
+        if from[n] >= half { b.bands.push(Band { from: 0, to: 0, weight: 0.0 }); continue }
+        if end > half { end = half }
+        b.bands.push(Band { from: from[n], to: end, weight: std.f64.pow(cuts[n + 1], 0.85) * 0.18 / (end - from[n]).to_f64() })
+    }
+}
+pub fn Bands.count(b: Bands) -> u64 { b.now.len() }
+priv fn Bands.shown(b: Bands) -> Vec<f64> { [std.f64.min(v, 1.0) for v in b.now] }
+
+/// The levels `dt` seconds after the last ones, so motion is the same at any frame rate.
+pub fn Bands.follow(mut b: Bands, strengths: Vec<f64>, dt: f64) -> Vec<f64> {
+    let t = std.f64.clamp(dt, 1.0 / 240.0, 0.25)
+    let up = 1.0 - std.f64.exp(-t / b.rise)
+    let down = 1.0 - std.f64.exp(-t / b.fall)
+    let peak = 0.0
+    for i in 0..b.bands.len() {
+        let band = b.bands[i]
+        let sum = 0.0
+        for k in band.from..band.to { sum += strengths[k] }
+        let value = sum * band.weight * b.sensitivity * b.gain
+        let before = b.now[i]
+        // May go over the top, as the gain follows it
+        b.now[i] = std.f64.min(before + (value - before) * (if value > before { up } else { down }), 4.0)
+        peak = std.f64.max(peak, b.now[i])
+    }
+    if b.auto_gain {
+        if peak / b.sensitivity > 1.0 {
+            b.gain *= std.f64.exp(-1.32 * t)
+            b.first = false
+        } else { b.gain *= std.f64.exp((if b.first { 6.666 } else { 0.066 }) * t) }
+        b.gain = std.f64.clamp(b.gain, 0.0001, 10000000.0)
+    }
+    b.shown()
+}
+/// The levels after silence, and whether any still falls.
+pub fn Bands.rest(mut b: Bands, dt: f64) -> (Vec<f64>, bool) {
+    let keep = std.f64.exp(-std.f64.clamp(dt, 1.0 / 240.0, 0.25) / b.fall)
+    let moving = false
+    for i in 0..b.now.len() {
+        let v = b.now[i] * keep
+        b.now[i] = if v <= SILENT { 0.0 } else { moving = true; v }
+    }
+    (b.shown(), moving)
+}
+pub fn Bands.reset(mut b: Bands) { for i in 0..b.now.len() { b.now[i] = 0.0 } }
+
+/// Low to high from the left; two channels meet at their bass. `reverse` turns each around.
+pub fn level_order(left: Vec<f64>, right: Vec<f64>, reverse: bool) -> Vec<f64> {
+    let n = left.len()
+    let out: Vec<f64> = []
+    let turned = if right.is_empty() { reverse } else { !reverse }
+    for i in 0..n { out.push(if turned { left[n - 1 - i] } else { left[i] }) }
+    for i in 0..right.len() { out.push(if reverse { right[right.len() - 1 - i] } else { right[i] }) }
+    out
+}
+
+/// What a device plays: whether it makes a sound, its rate, how much came so far, and the newest samples.
+pub struct Heard { pub active: bool, pub rate: u32, pub count: u32, pub left: Vec<f64>, pub right: Vec<f64> }
+pub fn listen(slot: u32) -> Heard needs { Raw } {
+    let size = 3 + 2 * SAMPLES
+    let data: Vec<i32> = [0i32 for _ in 0..size]
+    if std.os.target() is .Windows { Raw.loopback(slot, mut data, size.to_u32()) }
+    let left: Vec<f64> = []
+    let right: Vec<f64> = []
+    for i in 0..SAMPLES {
+        left.push(data[3 + 2 * i].to_f64() / 2147483648.0)
+        right.push(data[4 + 2 * i].to_f64() / 2147483648.0)
+    }
+    Heard { active: data[0] != 0, rate: data[1].to_u32(), count: data[2].to_u32(), left: move left, right: move right }
+}
+/// "" for what Windows plays on by default.
+pub fn listen_to(slot: u32, device: str) needs { Raw } { if std.os.target() is .Windows { Raw.loopback_open(slot, wide(device)) } }
+pub fn stop_listening(slot: u32) needs { Raw } { if std.os.target() is .Windows { Raw.loopback_close(slot) } }

@@ -1,0 +1,112 @@
+/// Windows Update, winget and Scoop: when to look, and what people skipped.
+namespace yasb.qml
+
+priv struct Upkeep {
+    /// 0 for a source no widget asks for
+    interval: u64 = 0
+    due: u64 = 0
+    /// Whether it was looked at since the bar started
+    seen: bool = false
+    busy: bool = false
+    sent: str = ""
+    program: str = ""
+    packages: Vec<yasb.win.Package> = []
+}
+priv struct Upkeeps {
+    windows: Upkeep = Upkeep {}, winget: Upkeep = Upkeep {}, scoop: Upkeep = Upkeep {}
+    poll: u64 = 0
+}
+
+/// Skipped versions start from YASB 3's, whose file is only read.
+priv fn publish_skipped(vault: str) needs { qt.Host, std.sys.Fs, std.sys.Env } {
+    let ours: Option<str> = if vault.is_empty() { .None } else { yasb.home.read_file("$vault/updates-skipped.json") }
+    let theirs = match std.sys.Env.var("LOCALAPPDATA") { .Some(d) => "$d/YASB/services/updates/skipped.json", .None => "" }
+    let text = if ours is .Some(t) { t.clone() } else { yasb.home.read_file(theirs) ?? "{}" }
+    if !text.trim().starts_with("{") || !qt.json("updatesSkipped", text) { let _ = qt.json("updatesSkipped", "{}") }
+}
+
+priv fn publish_source(mut u: Upkeep, source: u32, key: str, now: u64) needs { yasb.win.Raw, qt.Host } {
+    if u.interval == 0 { return }
+    let found = yasb.win.updates(source, yasb.win.update_rows(source))
+    if u.busy && !found.busy { u.seen = true; u.due = now + u.interval }
+    u.busy = found.busy
+    if !u.busy && found.installed && now >= u.due { u.busy = yasb.win.check_updates(source); u.due = now + u.interval }
+    u.program = found.program.clone()
+    u.packages = [yasb.win.Package { id: p.id.clone(), name: p.name.clone(), installed: p.installed.clone(), available: p.available.clone() } for p in found.packages]
+    publish(key, mut u.sent, found.json.clone())
+}
+priv fn publish_updates(mut v: Upkeeps, vault: str, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
+    if !enabled(s, .Updates) { return }
+    if reload { publish_skipped(vault) }
+    if now < v.poll { return }
+    v.poll = now + 500
+    publish_source(mut v.windows, 1, "updatesWindows", now)
+    publish_source(mut v.winget, 2, "updatesWinget", now)
+    publish_source(mut v.scoop, 3, "updatesScoop", now)
+}
+
+/// The first look waits a little, so the bar does not start three tools at once.
+priv fn watch(mut u: Upkeep, interval: i64, first: u64, now: u64, least: i64) {
+    let most = 604800000i64
+    let n: u64 = if interval <= 0 { 0 } else if interval < least { least.to_u64() } else if interval > most { most.to_u64() } else { interval.to_u64() }
+    if n == u.interval { return }
+    if n != 0 { u.due = if !u.seen { now + first } else if u.due + n > u.interval + now { u.due + n - u.interval } else { now } }
+    u.interval = n
+}
+priv struct UpdateOrder { source: str, ids: Vec<str> }
+priv fn update_order(text: str) -> UpdateOrder fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    let source = c.str_or("source", "")?
+    let ids: Vec<str> = []
+    // Joined, as an id has no line breaks
+    for id in c.str_or("ids", "")?.split("\n") { if !id.is_empty() { ids.push(id.clone()) } }
+    UpdateOrder { source, ids: move ids }
+}
+
+/// Whether the message was one of these.
+priv fn updates_event(mut v: Upkeeps, vault: str, mut s: yasb.runtime.State, message: str, now: u64) -> bool needs { yasb.win.Raw, std.sys.Fs } {
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    match cmd.before {
+        "updates-watch" => {
+            if yasb.win.numbers(rest, 3) is .Some(n) {
+                watch(mut v.windows, n[0], 20000, now, 1800000)
+                watch(mut v.winget, n[1], 10000, now, 600000)
+                watch(mut v.scoop, n[2], 15000, now, 600000)
+                v.poll = 0
+            }
+        }
+        "updates-check" => {
+            if enabled(s, .Updates) {
+                if rest == "all" || rest == "windows" { v.windows.due = 0 }
+                if rest == "all" || rest == "winget" { v.winget.due = 0 }
+                if rest == "all" || rest == "scoop" { v.scoop.due = 0 }
+                v.poll = 0
+            }
+        }
+        "updates-install" => {
+            let o = (try update_order(rest)).ok() ?? return true
+            if !enabled(s, .Updates) { return true }
+            match o.source {
+                "windows" => yasb.win.shell_action("update-settings")
+                "winget" => { v.winget.busy = true; install(v.winget, 2, o) }
+                "scoop" => { v.scoop.busy = true; install(v.scoop, 3, o) }
+                _ => {}
+            }
+            v.poll = 0
+        }
+        "updates-skip" => {
+            if !vault.is_empty() && (try std.json.Value.parse(rest)).is_ok() {
+                if !(try std.sys.Fs.make_dir_all(vault)).is_ok() || !(try std.sys.Fs.write_atomic("$vault/updates-skipped.json", std.bytes.of_str(rest))).is_ok() {
+                    s.log.say("Could not save the skipped updates")
+                }
+            }
+        }
+        _ => return false
+    }
+    true
+}
+priv fn install(u: Upkeep, source: u32, o: UpdateOrder) needs { yasb.win.Raw } {
+    let script = yasb.win.update_script(source, u.program, u.packages, o.ids)
+    if !script.is_empty() { yasb.win.run_updates(source, script) }
+}

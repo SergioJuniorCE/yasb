@@ -38,6 +38,9 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "Network" }
             yasb.Placed { slot: .End, widget: "Bluetooth" }
             yasb.Placed { slot: .End, widget: "Notifications" }
+            yasb.Placed { slot: .End, widget: "Updates" }
+            yasb.Placed { slot: .End, widget: "AudioVisualizer" }
+            yasb.Placed { slot: .End, widget: "Logitech" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -113,6 +116,12 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("bluetoothNearby", blue.nearby)
     let _ = qt.json("notificationIcons", "{\"chat\":\"$pixel\"}")
     let _ = qt.json("notifications", yasb.win.notifications_json(yasb.win.records("1\u{1f}3\u{1f}\u{1e}4000000000\u{1f}chat\u{1f}Chat\u{1f}Hello\u{1f}one\u{2028}two\u{1f}via test\u{1f}1700000000000\u{1f}2026-10-23T10:00:00\u{1f}\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}7\u{1f}mail\u{1f}Mail\u{1f}News\u{1f}\u{1f}\u{1f}1700000000000\u{1f}\u{1f}\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}5\u{1f}chat\u{1f}Chat\u{1f}Older\u{1f}\u{1f}\u{1f}1600000000000\u{1f}\u{1f}\u{1f}0\u{1f}\u{1f}\u{1f}\u{1e}")))
+    let _ = qt.json("updatesWindows", yasb.win.updates(1, yasb.win.records("1\u{1f}0\u{1f}0\u{1f}\u{1f}1700000000000\u{1f}1\u{1f}\u{1f}\u{1e}ab\u{1f}Security fix\u{1f}Security Updates\u{1f}KB5\u{1f}Critical\u{1f}1\u{1f}\u{1e}")).json)
+    let table = "1\u{1f}0\u{1f}0\u{1f}\u{1f}1700000100000\u{1f}0\u{1f}C:\\w.exe\u{1f}\u{1e}Name Id  Version Available\u{1f}\u{1e}--------------------------\u{1f}\u{1e}Git  G.G 1.0     2.0\u{1f}\u{1e}Edge M.E 1.0     3.0\u{1f}\u{1e}"
+    let _ = qt.json("updatesWinget", yasb.win.updates(2, yasb.win.records(table)).json)
+    let _ = qt.json("updatesScoop", yasb.win.updates(3, yasb.win.records("0\u{1f}0\u{1f}0\u{1f}\u{1f}0\u{1f}0\u{1f}\u{1f}\u{1e}")).json)
+    let _ = qt.json("updatesSkipped", "{}")
+    let _ = qt.json("logitech", yasb.win.logitech_json(yasb.win.records("0\u{1f}\u{1e}a#1\u{1f}Mouse\u{1f}3\u{1f}receiver\u{1f}1\u{1f}4100\u{1f}1\u{1f}40\u{1f}4\u{1f}0\u{1f}\u{1e}b#255\u{1f}Headset\u{1f}8\u{1f}usb\u{1f}0\u{1f}4097\u{1f}1\u{1f}15\u{1f}19\u{1f}128\u{1f}\u{1e}")))
     let spaces = "{\"containers\":{\"elements\":[]},\"layout\":{\"Default\":\"BSP\"}},{\"name\":\"Web\",\"containers\":{\"elements\":[{\"windows\":{\"elements\":[{\"hwnd\":11,\"title\":\"First\"}]}}]},\"floating_windows\":{\"elements\":[{\"hwnd\":12}]},\"layer\":\"Tiling\"}"
     let _ = qt.json("komorebi", "{\"event\":{},\"state\":{\"monitors\":{\"focused\":0,\"elements\":[{\"id\":65537,\"workspaces\":{\"focused\":1,\"elements\":[$spaces]}}]}}}")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }

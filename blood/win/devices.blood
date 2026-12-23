@@ -70,6 +70,7 @@ pub fn shell_action(action: str) needs { Raw } {
         "bin-empty" => { let _ = Raw.empty_bin(0, 0, 4) }
         "alarm-beep" => { let _ = Raw.beep(0x40) }
         "power-settings" => { let _ = Raw.shell(0, 0, wide("ms-settings:powersleep"), 0, 0, 1) }
+        "update-settings" => { let _ = Raw.shell(0, 0, wide("ms-settings:windowsupdate"), 0, 0, 1) }
         _ => {}
     }
 }

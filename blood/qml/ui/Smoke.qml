@@ -297,6 +297,29 @@ Item {
         verify("quiet notifications", center.doNotDisturb)
         notifications.togglePopup()
     }
+    function upkeepChecks(widgets) {
+        const [updates, visualizer, logitech] = widgets
+        const found = service(updates, AvailableUpdates)
+        verify("updates", found.count === 3 && found.restartRequired && updates.shown && updates.bySource.winget === 2)
+        verify("when they were checked", found.checked.getTime() === 1700000100000 && isNaN(found.sources[2].checked) && !found.sources[2].installed)
+        found.skip("winget", "G.G")
+        verify("a version is skipped", found.count === 2 && found.skipped[0].name === "Git" && found.skipped[0].version === "2.0")
+        found.restore("winget", "G.G")
+        updates.settings.exclude = ["edge"]
+        verify("and restored, and another left out", found.count === 2 && found.skipped.length === 0)
+        updates.togglePopup()
+        const audio = service(visualizer, AudioLevels)
+        verify("a silent visualizer", audio.number > 0 && !audio.playing && audio.levels.length === visualizer.count)
+        Blood.state.audioLevels = { [audio.number]: { playing: true, levels: new Array(visualizer.count).fill(0.5) } }
+        verify("a visualizer", audio.playing && visualizer.shown && visualizer.samples[3] === 0.5)
+        for (const style of ["dots", "waves", "bars"]) visualizer.settings.style = style
+        const monitor = service(logitech, LogitechMonitor)
+        verify("Logitech", monitor.devices.count === 2 && monitor.devices.get(0).percent === 40 && monitor.devices.get(1).voltage === 3859)
+        logitech.togglePopup()
+        monitor.refresh()
+        Blood.state.logitech = { refreshed: 1, devices: [] }
+        verify("its refresh", monitor.loading && monitor.devices.count === 0)
+    }
     function exercise() {
         const cpu = bar.leftSlot.content.children[0].item
         const custom = bar.centerSlot.content.children[0].item
@@ -361,6 +384,7 @@ Item {
         komorebiChecks(komorebi)
         obsChecks(obs)
         connectChecks(Array.from(widgets).slice(26, 29).map(slot => slot.item))
+        upkeepChecks(Array.from(widgets).slice(29, 32).map(slot => slot.item))
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

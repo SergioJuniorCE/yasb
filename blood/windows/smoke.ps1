@@ -147,6 +147,8 @@ bars:
             @{ widget = "Network"; title = "Network"; wait = 2 }
             @{ widget = "Bluetooth"; title = "Bluetooth"; wait = 2 }
             @{ widget = "Notifications"; title = "Notifications"; wait = 2 }
+            @{ widget = "Updates"; title = "Updates"; set = "hideWhenNone: false"; wait = 25 }
+            @{ widget = "Logitech"; title = "Logitech"; set = "icon: `"\ue962`""; wait = 1 }
             @{ widget = "Launchpad"; title = "Launchpad"; press = "{ESC}"; wait = 4 }
             # Only Escape is ever pressed in the power menu
             @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
@@ -154,12 +156,19 @@ bars:
         )) {
             $number++
             $widget = $example.widget
+            $name = $widget
+            if ($example.set) {
+                # Shown with nothing to tell
+                $name = "Set$widget"
+                New-Item -ItemType Directory -Force "$env:YASB_CONFIG_HOME/widgets/$name" | Out-Null
+                Set-Content "$env:YASB_CONFIG_HOME/widgets/$name/$name.qml" "import Yasb.Widgets`n$widget { settings.$($example.set) }"
+            }
             Set-Content $config @"
 bars:
   popup:
     always_on_top: true
     length: auto
-    widgets: { center: [$widget] }
+    widgets: { center: [$name] }
 "@
             Wait-For "$widget bar is visible" { [Native.Win]::IsWindowVisible((Bar $number)) }
             Start-Sleep -Milliseconds 900

@@ -1,0 +1,151 @@
+/// What can be updated: Windows' list, and the tables winget and Scoop print for people.
+namespace yasb.win
+
+@derive(Eq, Show)
+pub struct Package { pub id: str, pub name: str, pub installed: str, pub available: str }
+
+/// Columns are counted in characters, as the tools do: where each character of a line starts, and the line's end.
+priv struct Line { text: str, at: Vec<u64> }
+priv fn line_of(text: str) -> Line {
+    let at: Vec<u64> = [i for (i, _) in text.char_indices()]
+    at.push(text.len())
+    Line { text: text.clone(), at: move at }
+}
+priv fn length(l: Line) -> u64 { l.at.len() - 1 }
+priv fn cut(l: Line, from: u64, to: u64) -> str {
+    let end = if to < length(l) { to } else { length(l) }
+    if from >= end { return "" }
+    l.text[l.at[from]..l.at[end]].clone()
+}
+priv fn blank(l: Line, i: u64) -> bool { cut(l, i, i + 1) == " " }
+
+/// How far a name with wide characters, such as Chinese ones, moves the rest of its line to the left.
+priv fn wide_shift(l: Line, start: u64) -> u64 {
+    if start < 5 || start >= length(l) { return 0 }
+    let shift = 0u64
+    while shift < start && shift <= start - 5 && !blank(l, start - shift - 1) { shift += 1 }
+    shift
+}
+priv fn has_digit(s: str) -> bool {
+    for b in std.bytes.of_str(s) { if b >= '0' && b <= '9' { return true } }
+    false
+}
+/// winget ends what it had to cut with an ellipsis.
+priv fn uncut(s: str) -> str {
+    if s.ends_with("...") { s[0..s.len() - 3].clone() } else if s.ends_with("…") { s[0..s.len() - 3].clone() } else { s.clone() }
+}
+
+/// Reads the table by where its columns start, as Windows translates their titles. The lines around it have no
+/// version to update to, so they are no packages.
+pub fn winget_packages(lines: Vec<str>) -> Vec<Package> {
+    let rule = 0u64
+    for i in 0..lines.len() { if rule == 0 && lines[i].contains("---") { rule = i } }
+    if rule == 0 { return [] }
+    let header = line_of(lines[rule - 1].trim_end())
+    let dashes = length(line_of(lines[rule].trim_end()))
+    // A spinner can be left before the titles
+    if length(header) > dashes && dashes > 0 { header = line_of(cut(header, length(header) - dashes, length(header))) }
+    let starts: Vec<u64> = []
+    for i in 0..length(header) { if !blank(header, i) && (i == 0 || blank(header, i - 1)) { starts.push(i) } }
+    if starts.len() < 4 { return [] }
+    let out: Vec<Package> = []
+    for i in rule + 1..lines.len() {
+        let l = line_of(lines[i].trim_end())
+        if length(l) <= starts[1] || l.text.trim().starts_with("-") { continue }
+        let shift = wide_shift(l, starts[1])
+        let last = if starts.len() > 4 { starts[4] - shift } else { length(l) }
+        let id = uncut(cut(l, starts[1] - shift, starts[2] - shift).trim())
+        let p = Package {
+            name: uncut(cut(l, 0, starts[1] - shift).trim()), id: move id
+            installed: uncut(cut(l, starts[2] - shift, starts[3] - shift).trim())
+            available: uncut(cut(l, starts[3] - shift, last).trim())
+        }
+        if p.name.is_empty() || p.id.is_empty() || p.id.contains(" ") || !has_digit(p.available) { continue }
+        out.push(move p)
+    }
+    out
+}
+
+/// Read by the dashes under the titles, as one can be two words. Without apps held at their version.
+pub fn scoop_packages(lines: Vec<str>) -> Vec<Package> {
+    let starts: Vec<u64> = []
+    let out: Vec<Package> = []
+    for text in lines {
+        let l = line_of(text.trim_end())
+        if starts.is_empty() {
+            if !text.starts_with("----") { continue }
+            for i in 0..length(l) { if cut(l, i, i + 1) == "-" && (i == 0 || cut(l, i - 1, i) != "-") { starts.push(i) } }
+            continue
+        }
+        if starts.len() < 3 || l.text.trim().starts_with("-") { continue }
+        let end = length(l)
+        let info = if starts.len() > 4 { std.text.ascii_lower_str(cut(l, starts[4], end)) } else { "" }
+        let name = cut(l, starts[0], starts[1]).trim().clone()
+        if name.is_empty() || info.contains("held") { continue }
+        out.push(Package {
+            id: name.clone(), name: name.clone(), installed: cut(l, starts[1], starts[2]).trim().clone()
+            available: cut(l, starts[2], if starts.len() > 3 { starts[3] } else { end }).trim().clone()
+        })
+    }
+    out
+}
+
+/// One source: 1 Windows Update, 2 winget, 3 Scoop.
+pub struct Updates { pub installed: bool, pub busy: bool, pub program: str, pub packages: Vec<Package>, pub json: str }
+pub fn updates(source: u32, rows: Vec<Vec<str>>) -> Updates {
+    if rows.is_empty() || rows[0].len() != 7 { return Updates { installed: false, busy: false, program: "", packages: [], json: "{}" } }
+    let s = rows[0]
+    let shown: Vec<str> = []
+    let packages: Vec<Package> = []
+    if source == 1 {
+        for i in 1..rows.len() {
+            let r = rows[i]
+            if r.len() != 6 { continue }
+            let u = "{\"id\":${yasb.quoted(r[0])},\"name\":${yasb.quoted(r[1])},\"category\":${yasb.quoted(r[2])},\"kb\":${yasb.quoted(r[3])},"
+            u.push("\"severity\":${yasb.quoted(r[4])},\"downloaded\":${yes(r, 5)},\"installedVersion\":\"\",\"availableVersion\":\"\"}")
+            shown.push(move u)
+        }
+    } else {
+        let lines: Vec<str> = []
+        for i in 1..rows.len() { if rows[i].len() == 1 { lines.push(rows[i][0].clone()) } }
+        packages = if source == 2 { winget_packages(lines) } else { scoop_packages(lines) }
+        for p in packages {
+            shown.push("{\"id\":${yasb.quoted(p.id)},\"name\":${yasb.quoted(p.name)},\"installedVersion\":${yasb.quoted(p.installed)},\"availableVersion\":${yasb.quoted(p.available)}}")
+        }
+    }
+    let json = "{\"installed\":${yes(s, 0)},\"checking\":${yes(s, 1)},\"installing\":${yes(s, 2)},\"error\":${yasb.quoted(s[3])},"
+    json.push("\"checked\":${number(s, 4)},\"restart\":${yes(s, 5)},\"updates\":[${std.text.join(shown, ",")}]}")
+    Updates { installed: number(s, 0) != 0, busy: number(s, 1) != 0 || number(s, 2) != 0, program: s[6].clone(), packages: move packages, json: move json }
+}
+
+/// Text PowerShell takes as it is. It ends a quoted text at any of these quotes, and two of them are one.
+priv fn literal(text: str) -> str {
+    let out = text.clone()
+    for q in ["'", "\u{2018}", "\u{2019}", "\u{201a}", "\u{201b}"] { out = out.replace(q, "$q$q") }
+    "'$out'"
+}
+/// What updates these packages in a terminal. "" when there is none of them.
+pub fn update_script(source: u32, program: str, packages: Vec<Package>, wanted: Vec<str>) -> str {
+    let steps: Vec<str> = ["$$Host.UI.RawUI.WindowTitle = ${literal(if source == 2 { "YASB: winget updates" } else { "YASB: Scoop updates" })}"]
+    for p in packages {
+        // Only what the last check found
+        if !wanted.contains(p.id) { continue }
+        steps.push("Write-Host ${literal(">> Updating ${p.id}")} -ForegroundColor Cyan")
+        steps.push(if source == 2 {
+            "& ${literal(program)} upgrade --id ${literal(p.id)} --exact --accept-source-agreements --accept-package-agreements --disable-interactivity"
+        } else { "& ${literal(program)} update ${literal(p.id)}" })
+    }
+    if steps.len() == 1 { return "" }
+    steps.push("Write-Host ''")
+    steps.push("Read-Host 'Done. Press Enter to close'")
+    std.text.join(steps, "; ")
+}
+
+pub fn update_rows(source: u32) -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(524288)
+    let size = Raw.updates(source, mut data, 524288)
+    received(data, size)
+}
+pub fn check_updates(source: u32) -> bool needs { Raw } { if std.os.target() is .Windows { Raw.updates_check(source) != 0 } else { false } }
+pub fn run_updates(source: u32, script: str) needs { Raw } { if std.os.target() is .Windows { Raw.updates_run(source, wide(script)) } }

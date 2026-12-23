@@ -1,0 +1,164 @@
+/// The audio visualizers: each has its own bands, and those of one device share its sound.
+namespace yasb.qml
+
+priv struct Visual {
+    id: u64
+    text: str
+    source: str
+    channel: str
+    stereo: bool, reverse: bool, running: bool
+    /// Nanoseconds between frames
+    frame: u64
+    idle: u64
+    left: yasb.win.Bands
+    /// None of them for mono
+    right: yasb.win.Bands
+    rate: u32 = 0
+    drawn: u64 = 0
+    /// When it last heard something, in milliseconds
+    heard: u64 = 0
+    playing: bool = false
+    moving: bool = false
+    levels: Vec<f64> = []
+}
+priv struct Ear { source: str, count: u32, sound: yasb.win.Heard }
+priv struct Visuals {
+    all: Vec<Visual> = []
+    /// By slot of the C++ helper
+    ears: Vec<Option<Ear>> = []
+    spectrum: Option<yasb.win.Spectrum> = Option.None
+}
+
+priv fn within(n: i64, low: i64, high: i64) -> i64 { if n < low { low } else if n > high { high } else { n } }
+priv fn parse_visual(text: str, now: u64) -> Visual fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    let count = within(c.i64_or("bands", 24)?, 2, 128).to_u64()
+    let stereo = c.bool_or("stereo", false)?
+    let right = if !stereo { 0u64 } else if count / 2 > 2 { count / 2 } else { 2 }
+    let left = if stereo { if count > right + 2 { count - right } else { 2 } } else { count }
+    let o = yasb.win.LevelOptions {
+        sensitivity: c.i64_or("sensitivity", 50)?, smoothness: c.i64_or("smoothness", 55)?, auto_gain: c.bool_or("autoGain", true)?
+        low: c.i64_or("freqMin", 50)?, high: c.i64_or("freqMax", 12000)?
+    }
+    Visual {
+        id: within(c.i64_or("id", 0)?, 0, 1000000).to_u64(), text: text.clone(), source: c.str_or("source", "auto")?
+        channel: c.str_or("monoChannel", "average")?, stereo, reverse: c.bool_or("reverse", false)?, running: c.bool_or("running", true)?
+        frame: 1_000_000_000 / within(c.i64_or("framerate", 60)?, 1, 240).to_u64(), idle: within(c.i64_or("idleAfter", 2000)?, 100, 3600000).to_u64()
+        left: yasb.win.Bands.new(left, 48000, o), right: yasb.win.Bands.new(right, 48000, o), heard: now
+    }
+}
+
+/// How long the bar may rest until the next frame.
+priv fn rest(v: Visuals) -> i32 {
+    let shortest = 100u64
+    for x in v.all {
+        if x.running && (x.playing || x.moving) && x.frame / 1_000_000 < shortest { shortest = if x.frame > 5_000_000 { x.frame / 1_000_000 } else { 5 } }
+    }
+    shortest.to_i32()
+}
+
+/// Listens to the devices that are shown, and to no others.
+priv fn tend(mut v: Visuals) needs { yasb.win.Raw } {
+    for i in 0..v.ears.len() {
+        let used = false
+        if v.ears[i] is .Some(e) { for x in v.all { if x.source == e.source { used = true } } } else { continue }
+        if !used { yasb.win.stop_listening(i.to_u32()); v.ears[i] = .None }
+    }
+    for x in v.all {
+        let known = false
+        let free = v.ears.len()
+        for i in 0..v.ears.len() {
+            match v.ears[i] {
+                .Some(e) => { if e.source == x.source { known = true } }
+                .None => free = i
+            }
+        }
+        if known || free >= 8 { continue }
+        let ear = Ear { source: x.source.clone(), count: 0, sound: yasb.win.Heard { active: false, rate: 48000, count: 0, left: [], right: [] } }
+        yasb.win.listen_to(free.to_u32(), if x.source == "auto" { "" } else { x.source.clone() })
+        if free == v.ears.len() { v.ears.push(.Some(move ear)) } else { v.ears[free] = .Some(move ear) }
+    }
+}
+
+priv fn silent(x: Visual) -> bool {
+    for l in x.levels { if l != 0.0 { return false } }
+    true
+}
+priv fn decimals(levels: Vec<f64>) -> str { "[${std.text.join([yasb.fixed(l, 3) for l in levels], ",")}]" }
+
+priv fn publish_levels(mut v: Visuals, clock: u64) needs { yasb.win.Raw, qt.Host } {
+    if v.all.is_empty() { return }
+    let now = clock / 1_000_000
+    let heard: Vec<yasb.win.Heard> = [if v.ears[i] is .Some(_) { yasb.win.listen(i.to_u32()) } else { yasb.win.Heard { active: false, rate: 0, count: 0, left: [], right: [] } } for i in 0..v.ears.len()]
+    let changed = false
+    for x in mut v.all {
+        let at = heard.len()
+        for i in 0..v.ears.len() { if v.ears[i] is .Some(e) { if e.source == x.source { at = i } } }
+        if at == heard.len() { continue }
+        let sound = heard[at]
+        if sound.active { x.heard = now }
+        let playing = sound.active || (x.playing && now < x.heard + x.idle)
+        if playing != x.playing { x.playing = playing; changed = true }
+        if !x.running {
+            if !silent(x) { x.levels = [0.0 for _ in x.levels]; x.left.reset(); x.right.reset(); changed = true }
+            x.moving = false
+            continue
+        }
+        // A little early is better than a whole frame late
+        if clock < x.drawn + x.frame * 9 / 10 || (!sound.active && !x.moving) { continue }
+        let dt = if x.drawn == 0 { 0.016 } else { (clock - x.drawn).to_f64() / 1_000_000_000.0 }
+        x.drawn = clock
+        if sound.active {
+            if x.rate != sound.rate { x.rate = sound.rate; x.left.tune(sound.rate); if x.stereo { x.right.tune(sound.rate) } }
+            if v.spectrum is .None { v.spectrum = .Some(yasb.win.Spectrum.new()) }
+            let .Some(spectrum) = v.spectrum else { continue }
+            let first: Vec<f64> = if x.stereo || x.channel == "left" { [l for l in sound.left] } else if x.channel == "right" { [r for r in sound.right] } else {
+                [(sound.left[i] + sound.right[i]) * 0.5 for i in 0..sound.left.len()]
+            }
+            let left = x.left.follow(spectrum.strengths(first), dt)
+            let right: Vec<f64> = if x.stereo { x.right.follow(spectrum.strengths(sound.right), dt) } else { [] }
+            x.levels = yasb.win.level_order(left, right, x.reverse)
+            x.moving = true
+        } else {
+            let left = x.left.rest(dt)
+            let right: (Vec<f64>, bool) = if x.stereo { x.right.rest(dt) } else { ([], false) }
+            x.levels = yasb.win.level_order(left.0, right.0, x.reverse)
+            x.moving = left.1 || right.1
+        }
+        changed = true
+    }
+    if changed { send_levels(v) }
+}
+priv fn send_levels(v: Visuals) needs { qt.Host } {
+    let rows: Vec<str> = ["\"${x.id}\":{\"playing\":${x.playing},\"levels\":${decimals(x.levels)}}" for x in v.all]
+    let _ = qt.json("audioLevels", "{${std.text.join(rows, ",")}}")
+}
+
+/// Whether the message was one of these.
+priv fn levels_event(mut v: Visuals, message: str, now: u64) -> bool needs { yasb.win.Raw } {
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    match cmd.before {
+        "audio-levels" => {
+            let next = (try parse_visual(rest, now)).ok() ?? return true
+            let count = v.all.len()
+            for i in 0..count { if v.all[i].id == next.id {
+                // Playing goes on, as only its looks changed
+                next.playing = v.all[i].playing
+                next.heard = v.all[i].heard
+                v.all[i] = move next
+                tend(mut v)
+                return true
+            } }
+            if count < 32 { v.all.push(move next) }
+            tend(mut v)
+        }
+        "audio-levels-end" => {
+            let id = (try std.num.parse_u64(rest)).ok() ?? return true
+            for i in 0..v.all.len() { if v.all[i].id == id { let _ = (try v.all.remove(i)).is_ok(); break } }
+            tend(mut v)
+        }
+        _ => return false
+    }
+    true
+}

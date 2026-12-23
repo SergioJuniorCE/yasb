@@ -1,0 +1,54 @@
+namespace yasb.win
+
+test "winget's table, in any language" {
+    let p = winget_packages([
+        "   - Name        Id            Version   Verfügbar Quelle"
+        "----------------------------------------------------"
+        "Git         Git.Git       2.40.0    2.41.0    winget"
+        "Unknown one Some.Thing    Unknown   1.2       winget"
+        "Cut shor…   Cut.Short     1.0       2.0       winget"
+        "3 upgrades available."
+        ""
+    ])
+    assert p.len() == 3
+    assert p[0] == Package { id: "Git.Git", name: "Git", installed: "2.40.0", available: "2.41.0" }
+    assert p[1].installed == "Unknown" && p[2].name == "Cut shor" && p[2].id == "Cut.Short"
+    assert winget_packages(["No installed package found matching input criteria."]).is_empty() && winget_packages([]).is_empty()
+}
+
+test "a wide name moves its line" {
+    let p = winget_packages([
+        "Name         Id             Version Available Source"
+        "----------------------------------------------------"
+        "微信应用     Tencent.WeChat 3.9.0   4.0.1     winget"
+    ])
+    assert p.len() == 1 && p[0] == Package { id: "Tencent.WeChat", name: "微信应用", installed: "3.9.0", available: "4.0.1" }
+}
+
+test "Scoop's table" {
+    let p = scoop_packages([
+        "Scoop is up to date."
+        "Name   Installed Version Latest Version Missing Dependencies Info"
+        "----   ----------------- -------------- -------------------- ----"
+        "7zip   22.01             23.01"
+        "nodejs 20.0              21.0                                Held package"
+        ""
+    ])
+    assert p == [Package { id: "7zip", name: "7zip", installed: "22.01", available: "23.01" }]
+}
+
+test "updates as the widget takes them" {
+    let w = updates(1, records("1\u{1f}0\u{1f}0\u{1f}\u{1f}1700000000000\u{1f}1\u{1f}\u{1f}\u{1e}ab\u{1f}A \"fix\"\u{1f}Security Updates\u{1f}KB5\u{1f}Critical\u{1f}1\u{1f}\u{1e}"))
+    assert w.json.contains("\"checked\":1700000000000,\"restart\":true,\"updates\":[{\"id\":\"ab\",\"name\":\"A \\\"fix\\\"\"") && w.json.contains("\"downloaded\":true")
+    let s = updates(3, records("1\u{1f}1\u{1f}0\u{1f}\u{1f}0\u{1f}0\u{1f}C:\\scoop.cmd\u{1f}\u{1e}---- ---- ----\u{1f}\u{1e}a    1    2\u{1f}\u{1e}"))
+    assert s.busy && s.packages.len() == 1 && s.program == "C:\\scoop.cmd"
+    assert updates(2, []).json == "{}"
+}
+
+test "only found packages are updated, and none of their text runs" {
+    let found: Vec<Package> = [Package { id: "A.B", name: "", installed: "", available: "" }, Package { id: "x'; calc; \u{2019}", name: "", installed: "", available: "" }]
+    let s = update_script(2, "C:\\winget.exe", found, ["A.B", "other"])
+    assert s.contains("& 'C:\\winget.exe' upgrade --id 'A.B' --exact") && !s.contains("other") && !s.contains("calc")
+    assert update_script(3, "s", found, ["x'; calc; \u{2019}"]).contains("update 'x''; calc; \u{2019}\u{2019}'")
+    assert update_script(2, "", found, ["nothing"]).is_empty()
+}

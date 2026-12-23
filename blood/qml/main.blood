@@ -37,14 +37,20 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let last = std.sys.Clock.now() / 1_000_000
     let looked = last
     let sampled = last
-    while qt.wait(100) {
-        let now = std.sys.Clock.now() / 1_000_000
+    while qt.wait(rest(services.apps.levels)) {
+        let clock = std.sys.Clock.now()
+        let now = clock / 1_000_000
+        publish_levels(mut services.apps.levels, clock)
+        // A visualizer draws more often than the rest needs a look
+        let first = qt.next()
+        if first is .None && now < last + 50 { continue }
         let before = s.next_id
         let before_count = s.bars.len()
         if pipe.look() is .Some(cmd) { s.obey(cmd.clone()) }
         if s.quit { break }
         let dirty = false
-        while qt.next() is .Some(message) {
+        while first is .Some(message) {
+            first = qt.next()
             if message == "stop" { return 0 }
             if message == "reload" { let _ = s.load() }
             handle_event(mut services, mut s, message, now)

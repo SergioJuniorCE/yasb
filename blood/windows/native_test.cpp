@@ -1,6 +1,7 @@
 // Checks the helpers without a bar. With --play it stays open as a media player for the desktop test, and with
 // --window as an ordinary window, and with --tray as a notification icon.
 #include "common.h"
+#include "hidpp_test.h"
 #include <shellapi.h>
 #include <systemmediatransportcontrolsinterop.h>
 #include <winrt/Windows.Foundation.h>
@@ -44,6 +45,14 @@ void yasb_desktop(unsigned, unsigned, unsigned long long, PCWSTR);
 unsigned yasb_displays(char*, unsigned);
 unsigned yasb_quiet(unsigned);
 unsigned yasb_start_reads();
+unsigned yasb_updates_check(unsigned);
+unsigned yasb_updates(unsigned, char*, unsigned);
+void yasb_updates_run(unsigned, PCWSTR);
+void yasb_loopback_open(unsigned, PCWSTR);
+void yasb_loopback_close(unsigned);
+void yasb_loopback(unsigned, int*, unsigned);
+unsigned yasb_logitech(char*, unsigned);
+void yasb_logitech_refresh();
 unsigned yasb_start_apps(char*, unsigned);
 unsigned yasb_start_run(unsigned, PCWSTR);
 void yasb_hotkeys(const unsigned*, unsigned);
@@ -377,6 +386,45 @@ int wmain(int argc, wchar_t** argv) {
         yasb_quiet(was);
         pump(500);
     }
+
+    if (const char* wrong = hidpp::check()) expect(false, wrong);
+    std::printf("Logitech: %s\n", read(yasb_logitech).c_str());
+    yasb_logitech_refresh();
+    expect(waitFor([&] { return read(yasb_logitech).starts_with("1\x1f"); }), "a refresh of Logitech's devices ends");
+
+    // Without a device of its own, a runner only shows that this does no harm
+    static int sound[3 + 2 * 512];
+    yasb_loopback_open(0, L"");
+    yasb_loopback_open(1, L"No such device");
+    pump(1500);
+    yasb_loopback(0, sound, unsigned(std::size(sound)));
+    std::printf("sound: %d at %d, %d samples\n", sound[0], sound[1], sound[2]);
+    yasb_loopback_close(0);
+    yasb_loopback_close(1);
+
+    const auto shims = own().parent_path() / L"scoop" / L"shims";
+    std::filesystem::create_directories(shims);
+    std::ofstream(shims / L"scoop.cmd") << "@echo off\r\nif not %1==status exit /b\r\necho Name Installed Latest\r\necho ---- --------- ------\r\necho 7zip 1.0       2.0\r\n";
+    SetEnvironmentVariableW(L"SCOOP", shims.parent_path().c_str());
+    const auto updates = [&](unsigned source) { return std::string(text, yasb_updates(source, text, sizeof text)); };
+    expect(updates(3).starts_with("1\x1f" "0\x1f") && yasb_updates_check(3) && !yasb_updates_check(3), "Scoop is asked once");
+    expect(waitFor([&] { return updates(3).find("7zip 1.0       2.0\x1f") != std::string::npos; }) || waitFor([&] { return updates(3).find("7zip") != std::string::npos; }), "and its table is read");
+    const auto ran = own().replace_filename(L"ran.txt");
+    std::filesystem::remove(ran);
+    yasb_updates_run(3, (L"Set-Content '" + ran.wstring() + L"' \"a b\\\"; exit").c_str());
+    expect(waitFor([&] { return updates(3).starts_with("1\x1f" "0\x1f" "0\x1f") && std::filesystem::exists(ran); }) || waitFor([&] { return std::filesystem::exists(ran); }), "a terminal runs the updates");
+    std::ifstream said(ran);
+    std::string line;
+    std::getline(said, line);
+    expect(line.starts_with("a b\\"), "with its quotes");
+    yasb_updates_check(1);
+    if (yasb_updates_check(2)) {
+        for (int i = 0; i < 24 && !waitFor([&] { return updates(2).starts_with("1\x1f" "0\x1f"); }); ++i) {}
+        std::printf("winget: %s\n", updates(2).substr(0, 3000).c_str());
+        expect(updates(2).starts_with("1\x1f" "0\x1f" "0\x1f\x1f"), "winget answers");
+    }
+    for (int i = 0; i < 12 && !waitFor([&] { return updates(1).starts_with("1\x1f" "0\x1f"); }); ++i) {}
+    std::printf("Windows Update: %s\n", updates(1).substr(0, 2000).c_str());
 
     yasb_gpu(text, sizeof text);
     pump(2500);
