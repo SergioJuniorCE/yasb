@@ -77,8 +77,10 @@ priv fn publish_reading(s: yasb.runtime.State, kind: yasb.Kind, mut services: Se
             if w.settings.kind != kind { continue }
             if kind == .NetworkTraffic { publish_traffic(mut services, w, now); return }
             match w.last {
-                .Window { title, class, exe, hwnd } => {
-                    let _ = qt.json("foreground", "{\"title\":${quoted(title)},\"className\":${quoted(class)},\"exe\":${quoted(exe)},\"hwnd\":\"$hwnd\"}")
+                .Window { title, class, exe, hwnd, pid, path, monitor } => {
+                    let data = "{\"title\":${quoted(title)},\"className\":${quoted(class)},\"exe\":${quoted(exe)},"
+                    data.push("\"hwnd\":\"$hwnd\",\"pid\":$pid,\"path\":${quoted(path)},\"monitor\":${quoted(monitor)}}")
+                    let _ = qt.json("foreground", data)
                 }
                 .Bin { count, bytes } => { let _ = qt.json("bin", "{\"count\":$count,\"bytes\":$bytes}") }
                 .Battery { percent, plugged, charging, seconds } => {

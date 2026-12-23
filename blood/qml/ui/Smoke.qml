@@ -35,6 +35,15 @@ Item {
         verify("window", active.tracker.text === "Test window")
         active.tracker.toggleLabel()
         verify("alternate label", active.tracker.text.includes("Editor"))
+        active.tracker.toggleLabel()
+        active.settings.rewrite = [{ pattern: "(Test) window", replacement: "\\1 editor", "case": "upper" }]
+        verify("title rewrite", active.tracker.text === "TEST EDITOR")
+        active.settings.monitorExclusive = true
+        verify("other screen", !active.tracker.hasWindow)
+        active.tracker.screenName = "Other"
+        verify("same screen", active.tracker.hasWindow && active.tracker.window.process.pid === 45)
+        active.settings.ignoreProcesses = ["editor.exe"]
+        verify("process filter", !active.tracker.hasWindow)
         verify("bin", !bin.empty && bin.description.includes("4.0 KB"))
         verify("power plan", plan.activePlan === "Balanced")
         for (const widget of [cpu, memory, disk, language, network, battery, plan, volume, mic]) widget.togglePopup()

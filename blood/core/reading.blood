@@ -11,7 +11,7 @@ pub enum Reading {
     /// `seconds` is `None` while plugged in or not yet known
     Battery { percent: u64, plugged: bool, charging: bool, seconds: Option<u64> }
     Disk { total: u64, free: u64 }
-    Window { title: str, class: str, exe: str, hwnd: u64 }
+    Window { title: str, class: str, exe: str, hwnd: u64, pid: u32, path: str, monitor: str }
     /// Bytes since the interface came up, at `at_ms`. `luid` tells interfaces apart
     Net { luid: u64, received: u64, sent: u64, at_ms: u64 }
     Language { tag: str, name: str }
@@ -138,11 +138,14 @@ pub fn Widget.face(w: Widget) -> Face {
             f.text("drive", s.drive)
             if used >= 90.0 { tone = .Critical }
         }
-        .Window { title, class, exe, hwnd } => {
+        .Window { title, class, exe, hwnd, pid, path, monitor } => {
             if title.is_empty() { return Face { shown: false } }
             f.text("win[title]", title)
             f.text("win[class_name]", class)
             f.text("win[process][name]", exe)
+            f.num("win[process][pid]", pid.to_u64().to_f64())
+            f.text("win[process][path]", path)
+            f.text("win[monitor_info][device]", monitor)
             f.num("win[hwnd]", hwnd.to_f64())
         }
         .Net { .. } => {

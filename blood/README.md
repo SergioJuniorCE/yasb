@@ -9,6 +9,7 @@ Neither needs Python at runtime. The full Python application remains in `../src`
 | `yasb-windows-x64` | Blood UI |
 | `yasb-qt-windows-x64` | Qt Quick via [blood-qt](https://github.com/SergioJuniorCE/blood-qt), including the Qt DLLs and QML files |
 
+Open a successful [Blood workflow run](https://github.com/SergioJuniorCE/yasb/actions/workflows/blood.yaml) and download the desired artifact.
 Extract the whole artifact into its own directory. Keep the Qt build's `ui` directory beside `yasb.exe`.
 For a first run, open PowerShell there and use a separate config directory.
 
@@ -25,7 +26,8 @@ Run `.\yasbc.exe stop` before switching builds.
   `edge`, `align`, `length`, `thickness`, `margin`, `reserve_space`, `always_on_top`,
   `hide_on_fullscreen`, `auto_hide`, `backdrop`, `theme`, `widgets`.
 - Widgets: `Clock`, `Cpu`, `Memory`, `Battery`, `Disk`, `ActiveWindow`, `NetworkTraffic`, `Language`,
-  `Bin`. A click swaps a widget's label for its alternate one.
+  `Bin`, `PowerPlan`, `Volume` and `Microphone`. Click a label in the Blood UI build to switch
+  between its normal and alternate text.
 - Bars reload when the config, a theme, a widget file, the monitors or Windows' colours change.
 - `yasbc stop | reload | show-bar | hide-bar | toggle-bar [--screen NAME] | monitor-info | readings`.
   `readings` prints what every widget measures, without a bar.
@@ -36,12 +38,35 @@ time. To try this one without touching your setup, set `YASB_CONFIG_HOME` to ano
 
 ## Qt Quick preview
 
-The Qt build loads the original bar layout, widget slots, theme, CPU and memory QML files. The build
-adapts two type annotations in a staged copy of BarBase for Qt 6.10. The other seven widgets use a
-shared QML label backed by Blood. Left-click CPU or memory to open its graph, and right-click to
-switch its label. The smaller bar menu supports reload and exit. Native popup blur and global
-shortcuts are unavailable. CPU frequency and swap usage depend on Windows performance counters
-and can be zero if unavailable. Cache uses the system cache working set. Per-core usage is absent.
+The Qt build loads the original bar, slots, theme and 12 widget components. Blood supplies
+Windows readings and handles commands. The build adapts staged copies of the QML files for
+Qt 6.10 and the available services. Add widgets by name in `config.yaml`.
+
+```yaml
+bars:
+  desktop:
+    edge: top
+    widgets:
+      left: [ActiveWindow]
+      center: [Clock]
+      right: [Cpu, Memory, NetworkTraffic, Volume, Microphone, Language, PowerPlan]
+```
+
+| Widget | Qt Quick features and limits |
+| --- | --- |
+| Clock | Calendar, repeating alarms, timers and snooze. Uses local time or UTC and the system beep. Deadlines are saved in `blood-clock.json` in the config directory. Alerts run while the app is open. |
+| Cpu, Memory | Graphs and totals. Frequency and swap depend on Windows counters. Cache uses the system cache working set. No per-core breakdown. |
+| Disk | Capacity and read/write rates for fixed and removable local volumes. |
+| NetworkTraffic | Default adapter, IPv4, throughput, totals and history for the current session. |
+| Battery | Charge, estimated time and session history. Energy saver opens Windows Settings. No per-app breakdown. |
+| ActiveWindow | Title, monitor filtering, process details and JavaScript regex rewrites. App names are derived from executables. Window icons are unavailable. |
+| Language | Keyboard layouts, switching for the last foreground app and Caps Lock state. |
+| Bin | Item count and size, open and empty with Windows confirmation. |
+| PowerPlan | List and select Windows power plans. |
+| Volume, Microphone | Levels, mute and device selection. Volume also controls individual output sessions. Session buttons use speaker glyphs. Device switching depends on a private Windows interface and can be unavailable. |
+
+The bar menu supports reload and exit. Native popup blur and global shortcuts are unavailable.
+Default popups have an opaque background for readability.
 
 To load **trusted** QML from your config folder, start `.\yasb.exe --user-qml`. QML runs code in
 the bar process. A theme named `Amber` loads `themes/Amber.qml` and a widget named `Custom` loads
@@ -58,7 +83,7 @@ bars:
 ```
 
 A widget receives a required `BarBase bar`. A theme derives from `Yasb.Themes.Theme`.
-Widgets that require other Python services still need adapters. The two original widgets use their
+Widgets that require other Python services still need adapters. The original widgets use their
 own QML settings. A named YAML derivative uses the shared label. On a configuration reload, only
 the top-level user theme and widget files are watched for changes in QML.
 
@@ -86,18 +111,19 @@ but bars open without one. There is no setup wizard; a first run writes a defaul
 
 ## What is not here
 
-- The other services: apps, audio visualizer, bluetooth, brightness, do not disturb, energy saver,
-  GitHub, GlazeWM, GPU, Komorebi, launchpad, Logitech, media, microphone, notifications, OBS, power
-  menu, power mode, power plan, processes, quick launch, server monitor, systray, taskbar, updates,
-  user, volume, VS Code, wallpapers, weather, window switcher, virtual desktops, and network details.
+- The other services: apps, audio visualizer, bluetooth, brightness, do not disturb, energy saver controls,
+  GitHub, GlazeWM, GPU, Komorebi, launchpad, Logitech, media, notifications, OBS, power
+  menu, power mode, processes, quick launch, server monitor, systray, taskbar, updates,
+  user, VS Code, wallpapers, weather, window switcher, virtual desktops, and network details.
 - Other popups and context menu actions, custom layouts, addon management, cloud, the updater,
   autostart, and the rest of `yasbc`.
 
 ## Building
 
 Blood has no Windows compiler yet. Linux emits LLVM IR for Windows, and Windows compiles and links it.
-`.github/workflows/blood.yaml` does both, runs the bar on Windows, and uploads the programs as
-`yasb-windows-x64`. By hand, with Blood 0.0.19 and clang 21:
+`.github/workflows/blood.yaml` does both, runs the bar on Windows, and uploads both builds.
+The Windows step needs the Windows SDK and clang-cl for the Core Audio COM bridge.
+Use Blood 0.0.19 and clang 21 to reproduce it locally.
 
 ```sh
 # Linux or WSL, in this folder
@@ -146,4 +172,4 @@ The programs need a CPU with AVX2, Blood's default for x86-64.
 | `app` | Blood UI renderer and event loop |
 | `qml` | Qt Quick renderer, service adapters, QML staging and test fixtures |
 | `cli` | `yasbc.exe` |
-| `windows` | Linking, the manifest, and a test that runs a real bar |
+| `windows` | Core Audio SDK bridge, linking, manifest and Windows desktop tests |

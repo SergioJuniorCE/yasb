@@ -17,7 +17,7 @@ Package {
             "GetActiveProcessorCount", "GetForegroundWindow", "GetWindowTextW", "GetClassNameW", "GetWindowThreadProcessId",
             "OpenProcess", "QueryFullProcessImageNameW", "GetKeyboardLayout", "LCIDToLocaleName", "GetLocaleInfoEx",
             "SHQueryRecycleBinW", "GetBestInterface", "GetIfEntry2", "RegGetValueW",
-            "EnumDisplayDevicesW", "EnumDisplaySettingsExW", "MonitorFromPoint", "MonitorFromWindow", "GetDpiForMonitor",
+            "EnumDisplayDevicesW", "EnumDisplaySettingsExW", "MonitorFromPoint", "MonitorFromWindow", "GetMonitorInfoW", "GetDpiForMonitor",
             "FindWindowExW", "GetWindowRect", "SetWindowPos", "GetWindowLongPtrW", "SetWindowLongPtrW", "GetTopWindow", "GetWindow", "IsZoomed", "IsWindowVisible",
             "DwmGetWindowAttribute", "DwmSetWindowAttribute", "GetCursorPos", "SHAppBarMessage", "GetCurrentProcessId",
             "CreateNamedPipeW", "ConnectNamedPipe", "DisconnectNamedPipe", "CallNamedPipeW", "ReadFile", "WriteFile",

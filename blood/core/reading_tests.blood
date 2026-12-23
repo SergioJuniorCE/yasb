@@ -55,9 +55,11 @@ test "a counter that went backwards is not a huge speed" {
 
 test "window titles are cut, and braces in them stay" {
     let w = widget(.ActiveWindow)
-    w.take(.Window { title: "{percent} is a very long window title indeed", class: "C", exe: "a.exe", hwnd: 5 })
+    w.take(.Window { title: "{percent} is a very long window title indeed", class: "C", exe: "a.exe", hwnd: 5, pid: 25, path: "C:/a.exe", monitor: "A" })
     assert w.face().text == "{percent} is a very long window ..."
-    w.take(.Window { title: "", class: "", exe: "", hwnd: 0 })
+    w.settings.label = "{win[process][pid]} {win[process][path]} {win[monitor_info][device]}"
+    assert w.face().text == "25 C:/a.exe A"
+    w.take(.Window { title: "", class: "", exe: "", hwnd: 0, pid: 0, path: "", monitor: "" })
     assert !w.face().shown
 }
 

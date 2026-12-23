@@ -95,7 +95,7 @@ pub fn class_of(hwnd: u64) -> str needs { Raw } {
     narrow(buf)
 }
 
-priv fn exe_of(pid: u32) -> str needs { Raw } {
+priv fn path_of(pid: u32) -> str needs { Raw } {
     if !(std.os.target() is .Windows) { return "" }
     let process = Raw.open_process(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
     if process == 0 { return "" }
@@ -104,13 +104,25 @@ priv fn exe_of(pid: u32) -> str needs { Raw } {
     let ok = Raw.process_path(process, 0, mut buf, mut len)
     let _ = Raw.close(process)
     if ok == 0 { return "" }
-    let path = narrow(buf)
+    narrow(buf)
+}
+
+priv fn basename(path: str) -> str {
     let from: u64 = 0
     for i in 0..path.len() { if path.byte(i) == '\\' { from = i + 1 } }
     path[from..path.len()].clone()
 }
 
-priv const NO_WINDOW: yasb.Reading = yasb.Reading.Window { title: "", class: "", exe: "", hwnd: 0 }
+priv fn window_screen(hwnd: u64) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    // MONITORINFOEXW adds a 32-character device name to MONITORINFO.
+    let info = words(13)
+    info[0] = 104
+    if Raw.monitor_info(Raw.monitor_of(hwnd, 0), mut info) == 0 { return "" }
+    text_at(info, 40, 32)
+}
+
+priv const NO_WINDOW: yasb.Reading = yasb.Reading.Window { title: "", class: "", exe: "", hwnd: 0, pid: 0, path: "", monitor: "" }
 
 /// The window in use. `None` while it is one of YASB's own, so a click on the bar keeps the title.
 priv fn active_window() -> Option<yasb.Reading> needs { Raw } {
@@ -125,7 +137,9 @@ priv fn active_window() -> Option<yasb.Reading> needs { Raw } {
     if class == "Progman" || class == "WorkerW" || class == "Shell_TrayWnd" { return .Some(NO_WINDOW) }
     let buf: Vec<u16> = [0u16 for _ in 0..512u64]
     let _ = Raw.window_text(hwnd, mut buf, 512)
-    .Some(.Window { title: narrow(buf), class: move class, exe: exe_of(pid), hwnd })
+    let path = path_of(pid)
+    .Some(.Window { title: narrow(buf), class: move class, exe: basename(path), hwnd,
+        pid, path: move path, monitor: window_screen(hwnd) })
 }
 
 /// The interface that leads to the internet. The address is only looked up in the routing table.

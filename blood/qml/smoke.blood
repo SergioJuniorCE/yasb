@@ -47,7 +47,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("layouts", "[{\"id\":\"1\",\"name\":\"English\",\"code\":\"en\",\"country\":\"US\",\"native\":\"English\",\"tag\":\"en-US\",\"current\":true}]")
     let _ = qt.json("battery", "{\"percent\":82,\"pluggedIn\":false,\"charging\":false,\"timeRemaining\":7200}")
     let _ = qt.json("traffic", "{\"connected\":true,\"downloadRate\":2000,\"uploadRate\":1500,\"sessionDownloaded\":6000,\"sessionUploaded\":3000,\"adapterName\":\"Test\"}")
-    let _ = qt.json("foreground", "{\"title\":\"Test window\",\"className\":\"Editor\",\"exe\":\"editor.exe\",\"hwnd\":\"42\"}")
+    let _ = qt.json("foreground", "{\"title\":\"Test window\",\"className\":\"Editor\",\"exe\":\"editor.exe\",\"hwnd\":\"42\",\"pid\":45,\"path\":\"C:/editor.exe\",\"monitor\":\"Other\"}")
     let _ = qt.json("bin", "{\"count\":2,\"bytes\":4096}")
     let _ = qt.json("output", "{\"available\":true,\"volume\":73,\"deviceName\":\"Speakers\",\"apps\":[{\"key\":\"a\",\"name\":\"Player\",\"volume\":28,\"muted\":false}]}")
     let _ = qt.json("input", "{\"available\":true,\"volume\":20,\"muted\":true,\"deviceName\":\"USB Mic\"}")

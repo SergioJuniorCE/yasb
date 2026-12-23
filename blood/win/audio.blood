@@ -51,7 +51,7 @@ pub fn audio(input: bool, action: AudioAction, details: bool) -> Sound needs { R
                 id: move key, name: text_at(rows, at + 2064, 256), current: word32(rows, at + 12) != 0
             })
         } else {
-            let name = exe_of(pid)
+            let name = basename(path_of(pid))
             result.apps.push(SoundApp {
                 key: move key, name: if name.is_empty() { "PID $pid" } else { move name }
                 volume: word32(rows, at + 4).to_u64(), muted: word32(rows, at + 8) != 0

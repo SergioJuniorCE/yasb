@@ -108,6 +108,8 @@ pub shareable extern service Raw {
     fn display_settings(@ptr device: [u16], mode: u32, @ptr mut out: [u64], flags: u32) -> i32 = "EnumDisplaySettingsExW";
     /// `POINT` by value travels as one 64-bit word: x low, y high
     @target(os = "windows")
+    fn monitor_info(monitor: u64, @ptr mut data: [u64]) -> i32 = "GetMonitorInfoW";
+    @target(os = "windows")
     fn monitor_at(point: u64, flags: u32) -> u64 = "MonitorFromPoint";
     @target(os = "windows")
     fn monitor_of(hwnd: u64, flags: u32) -> u64 = "MonitorFromWindow";
