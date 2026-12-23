@@ -32,3 +32,15 @@ test "reserved space covers the thickness and margins" {
     assert reserved_rect(.Top, 40, m, SCREEN) == Rect { x: 100, y: 50, w: 1000, h: 50 }
     assert reserved_rect(.Bottom, 40, m, SCREEN) == Rect { x: 100, y: 800, w: 1000, h: 50 }
 }
+
+test "sections share a bar equally until one needs more" {
+    assert section_lengths(1000, (10, 20, 30)) == (334, 333, 333)
+    assert section_lengths(1000, (100, 40, 500)) == (250, 250, 500)
+    // Exactly full, as a bar of automatic length is
+    assert section_lengths(170, (100, 20, 50)) == (100, 20, 50)
+}
+
+test "sections of a bar that is too short keep the length of their widgets" {
+    assert section_lengths(100, (80, 40, 60)) == (80, 40, 60)
+    assert section_lengths(-5, (0, 0, 0)) == (0, 0, 0)
+}

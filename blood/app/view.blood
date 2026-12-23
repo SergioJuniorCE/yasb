@@ -42,7 +42,7 @@ priv fn draw_item(bar: Bar, index: u64, mut v: ui.View<Msg>) {
         // On a side bar only icons fit
         if !item.face.text.is_empty() && (!bar.config.edge.vertical() || item.face.icon.is_empty()) {
             let text = v.style(ui.Style { color: .Some(c), font: ui.Font.sized(t.font_size.to_f32(), bar.fonts.0) })
-            v.text("text", item.face.text, text)
+            v.text_box("text", item.face.text, .Fixed { pt: item.text_w }, .Hug, text)
         }
     }
 }
@@ -53,10 +53,12 @@ priv fn draw_items(bar: Bar, slot: yasb.Slot, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn draw_section(bar: Bar, key: str, slot: yasb.Slot, mut v: ui.View<Msg>) {
+priv fn draw_section(bar: Bar, key: str, slot: yasb.Slot, length: i64, mut v: ui.View<Msg>) {
     let justify: ui.Justify = match slot { .Start => .Start, .Center => .Center, .End => .End }
-    let place = ui.Box { w: .Fill, h: .Fill, gap: bar.theme.spacing.to_f32(), align: .Center, justify }
-    if bar.config.edge.vertical() {
+    let long = ui.Sizing.fixed(length.to_f32())
+    let side = bar.config.edge.vertical()
+    let place = ui.Box { w: if side { .Fill } else { long }, h: if side { long } else { .Fill }, gap: bar.theme.spacing.to_f32(), align: .Center, justify }
+    if side {
         v.col(key, place) { mut v => draw_items(bar, slot, mut v) }
     } else {
         v.row(key, place) { mut v => draw_items(bar, slot, mut v) }
@@ -83,9 +85,9 @@ pub fn draw_bar(bar: Bar, mut v: ui.View<Msg>) {
 }
 
 priv fn draw_sections(bar: Bar, mut v: ui.View<Msg>) {
-    draw_section(bar, "start", .Start, mut v)
-    draw_section(bar, "center", .Center, mut v)
-    draw_section(bar, "end", .End, mut v)
+    draw_section(bar, "start", .Start, bar.sections.0, mut v)
+    draw_section(bar, "center", .Center, bar.sections.1, mut v)
+    draw_section(bar, "end", .End, bar.sections.2, mut v)
 }
 
 pub fn draw(id: u64, s: State, mut v: ui.View<Msg>) {
@@ -99,7 +101,7 @@ pub fn shell(s: State, mut sh: ui.app.Shell<u64, Msg>) {
             kind: .FloatingPanel {
                 size: ui.app.Size.new((bar.area.w.to_f64() / k).to_f32(), (bar.area.h.to_f64() / k).to_f32())
                 close: .Ask
-                visible: bar.presence.shown
+                visible: bar.presence.shown && bar.hwnd != 0
             }
             theme: if bar.theme.dark { .Dark } else { .Light }
         })

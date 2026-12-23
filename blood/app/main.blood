@@ -4,15 +4,13 @@ namespace yasb.app
 priv const TICK_MS: u64 = 100
 /// How often to look at the config files and the monitors.
 priv const LOOK_MS: u64 = 1000
-/// Between an icon and its text, and at a widget's ends.
-priv const ITEM_EXTRA: f32 = 14.0
 
 /// Registers the bars' fonts, one slot for each family, and falls back to Windows 10's icon font.
 priv fn set_fonts(mut r: ui.app.Runner<u64, Msg>, mut s: State, mut families: Vec<str>) needs { ui.WindowHost } {
     for bar in mut s.bars {
         if bar.fonts.0 != 0 || !r.is_open(bar.id) { continue }
         bar.fonts = (font_slot(mut r, mut families, bar.theme.font_family, 4), font_slot(mut r, mut families, bar.theme.icon_family, 4))
-        r.invalidate(bar.id)
+        bar.fitted = false
     }
 }
 
@@ -63,7 +61,6 @@ priv fn run(mut s: State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs,
         if ticked != 0 && now < ticked + TICK_MS { continue }
         let passed = if ticked == 0 { 0 } else { now - ticked }
         ticked = now
-        set_fonts(mut r, mut s, mut families)
         if pipe.look() is .Some(command) { s.obey(command.clone()) }
         if s.quit { r.request_quit() }
         if now >= looked + LOOK_MS {
@@ -75,7 +72,8 @@ priv fn run(mut s: State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs,
             looked = now
         }
         let looks = s.measure(now)
-        fit(mut r, mut s)
+        set_fonts(mut r, mut s, mut families)
+        if fit(mut r, mut s) { looks = true }
         if s.arrange(passed) || looks { r.invalidate_all() }
     }
     s.close()
@@ -83,24 +81,52 @@ priv fn run(mut s: State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs,
     0
 }
 
-/// Sizes the bars whose length is `auto` to their widgets.
-priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: State) needs { ui.WindowHost } {
-    for i in 0..s.bars.len() {
-        if !(s.bars[i].config.length is .Auto) { continue }
-        let total = s.bars[i].theme.padding.to_f32() * 2.0
-        let _ = r.with_window(s.bars[i].id) { mut sh => total += widgets_length(s.bars[i], sh) }
-        s.bars[i].area = bar_area(s.bars[i].config, s.bars[i].screen, (total + 0.5).to_i64())
+/// Measures the widgets that changed, for the bar's sections and for its own length when that is `auto`.
+priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: State) -> bool needs { ui.WindowHost } {
+    let any = false
+    for bar in mut s.bars {
+        if bar.fitted || bar.fonts.0 == 0 { continue }
+        let widths: Vec<f32> = []
+        let _ = r.with_window(bar.id) { mut sh =>
+            widths = text_widths(bar, sh)
+        }
+        if widths.len() != bar.widgets.len() { continue }
+        for i in 0..widths.len() { bar.widgets[i].text_w = widths[i] }
+        let need = (section_need(bar, .Start), section_need(bar, .Center), section_need(bar, .End))
+        let pads = bar.theme.padding * 2
+        if bar.config.length is .Auto { bar.area = bar_area(bar.config, bar.screen, need.0 + need.1 + need.2 + pads) }
+        let long = if bar.config.edge.vertical() { bar.area.h } else { bar.area.w }
+        bar.sections = yasb.section_lengths((long.to_f64() / bar.screen.scale).to_i64() - pads, need)
+        bar.fitted = true
+        any = true
     }
+    any
 }
 
-/// How long a bar's widgets are together, in points.
-priv fn widgets_length(bar: Bar, sh: ui.Window) -> f32 needs { ui.WindowHost } {
-    let total: f32 = 0.0
+priv fn text_widths(bar: Bar, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost } {
+    let out: Vec<f32> = []
     for item in bar.widgets {
-        if !item.face.shown { continue }
-        total += ITEM_EXTRA + bar.theme.spacing.to_f32()
-        total += sh.measure_text(item.face.text, bar.theme.font_size.to_f32(), bar.fonts.0, "")
-        if !item.face.icon.is_empty() { total += bar.theme.icon_size.to_f32() }
+        out.push(sh.measure_text(item.face.text, bar.theme.font_size.to_f32(), bar.fonts.0, "").ceil() + 1.0)
     }
-    total
+    out
+}
+
+/// How long the widgets of one section are together, in points.
+priv fn section_need(bar: Bar, slot: yasb.Slot) -> i64 {
+    let total: f32 = 0.0
+    let side = bar.config.edge.vertical()
+    for item in bar.widgets {
+        if item.slot != slot || !item.face.shown { continue }
+        if total > 0.0 { total += bar.theme.spacing.to_f32() }
+        let icon = if item.face.icon.is_empty() { 0.0 } else { bar.theme.icon_size.to_f32() }
+        if side {
+            // One line, an icon or else the text, and the space above and below it
+            total += (if icon > 0.0 { icon } else { bar.theme.font_size.to_f32() }) * 1.5 + 4.0
+        } else {
+            total += 8.0 + icon
+            if !item.face.text.is_empty() { total += item.text_w }
+            if icon > 0.0 && !item.face.text.is_empty() { total += 6.0 }
+        }
+    }
+    total.ceil().to_i64()
 }

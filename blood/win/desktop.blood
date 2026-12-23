@@ -79,6 +79,13 @@ pub fn rect_of(hwnd: u64) -> yasb.Rect needs { Raw } {
     yasb.Rect { x, y, w: signed32(r, 8) - x, h: signed32(r, 12) - y }
 }
 
+/// Keeps a bar from ever taking the focus, when it opens or when it is clicked.
+pub fn never_activate(hwnd: u64) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    // GWL_EXSTYLE and WS_EX_NOACTIVATE
+    let _ = Raw.set_window_long(hwnd, -20, Raw.window_long(hwnd, -20) | 0x0800_0000)
+}
+
 priv const SWP_NOACTIVATE: u32 = 0x10
 
 /// Moves a bar into place. Twice when it changes monitors, since Windows rescales it on the way.

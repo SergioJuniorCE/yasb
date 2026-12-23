@@ -12,6 +12,8 @@ Add-Type -Namespace Native -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 public struct RECT { public int L, T, R, B; }
 '@
 [Native.Win]::SetProcessDPIAware() | Out-Null
@@ -49,6 +51,9 @@ try {
     $r = [Native.Win+RECT]::new()
     [Native.Win]::GetWindowRect((Bar 1), [ref] $r) | Out-Null
     Write-Host "bar at $($r.L),$($r.T) to $($r.R),$($r.B); work area top $before -> $(WorkTop)"
+    $front = [uint32] 0
+    [Native.Win]::GetWindowThreadProcessId([Native.Win]::GetForegroundWindow(), [ref] $front) | Out-Null
+    if ($front -eq $bar.Id) { throw 'The bar took the focus' }
     if ($r.B -le $r.T -or $r.R -le $r.L) { throw 'The bar has no size' }
     Wait-For 'space is reserved for the bar' { (WorkTop) -gt $before }
 

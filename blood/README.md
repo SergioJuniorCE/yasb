@@ -36,6 +36,8 @@ drive: D
 label: "D: {percent:.0f}%"
 ```
 
+A bar on the bottom edge covers Windows' taskbar, as in the Python version: hide the taskbar first.
+
 `layout` is accepted and ignored: every bar has left, center and right slots. `animation` is checked
 but bars open without one. There is no setup wizard; a first run writes a default `config.yaml`.
 

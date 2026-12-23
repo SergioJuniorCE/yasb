@@ -80,3 +80,33 @@ pub fn reserved_rect(edge: Edge, thickness: i64, margin: Margin, screen: Rect) -
         .Right => Rect { x: screen.x + screen.w - deep, w: deep, ..screen }
     }
 }
+
+/// The lengths of a bar's three sections, as `sectionLengths` in `Bar.qml` has them: they share the
+/// bar equally, but none gets shorter than its widgets while there is room for them.
+pub fn section_lengths(available: i64, contents: (i64, i64, i64)) -> (i64, i64, i64) {
+    let need: Vec<i64> = [contents.0, contents.1, contents.2]
+    let shared: Vec<bool> = [true, true, true]
+    let rest = greater(0, available)
+    let left: i64 = 3
+    while left > 0 {
+        let longest: u64 = 3
+        for i in 0..3u64 {
+            if shared[i] && (longest == 3 || need[i] >= need[longest]) { longest = i }
+        }
+        let share = rest / left
+        if need[longest] <= share {
+            // Whole points, so every section starts on one
+            let over = rest - share * left
+            for i in 0..3u64 {
+                if !shared[i] { continue }
+                need[i] = if over > 0 { share + 1 } else { share }
+                over -= 1
+            }
+            break
+        }
+        shared[longest] = false
+        rest = greater(0, rest - need[longest])
+        left -= 1
+    }
+    (need[0], need[1], need[2])
+}

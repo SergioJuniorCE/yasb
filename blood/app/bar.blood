@@ -16,12 +16,18 @@ pub struct Bar {
     /// 0 until the window is open
     pub hwnd: u64 = 0
     pub fonts: (u8, u8)
+    /// Lengths of the left, center and right sections, in points
+    pub sections: (i64, i64, i64)
+    /// False when the widgets changed since they were measured
+    pub fitted: bool = false
 }
 
 pub struct Item {
     pub slot: yasb.Slot
     pub widget: yasb.Widget
     pub face: yasb.Face = yasb.Face { shown: false }
+    /// How wide the text is, in points
+    pub text_w: f32 = 0.0
 }
 
 pub struct State {
@@ -127,7 +133,7 @@ pub fn State.load(mut s: State) -> yasb.Issues needs { std.sys.Fs, std.sys.Env, 
             let id = s.next_id
             s.next_id += 1
             s.bars.push(Bar {
-                id, title: "YasbBar $id", fonts: (0, 0), config: c.clone(), theme: read_theme(s.home, c.theme, mut notes)
+                id, title: "YasbBar $id", fonts: (0, 0), sections: (0, 0, 0), config: c.clone(), theme: read_theme(s.home, c.theme, mut notes)
                 screen: screen.clone(), area: bar_area(c, screen, 400), widgets: move widgets
             })
         }
@@ -150,6 +156,7 @@ pub fn State.measure(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
             let face = item.widget.face()
             if face != item.face {
                 item.face = move face
+                bar.fitted = false
                 changed = true
             }
         }
@@ -165,6 +172,9 @@ pub fn State.arrange(mut s: State, passed_ms: u64) -> bool needs { std.sys.Fs, y
         if bar.hwnd == 0 {
             bar.hwnd = yasb.win.own_window(bar.title)
             if bar.hwnd == 0 { continue }
+            // The window stays hidden until here, so it never shows in the wrong place or takes the focus
+            changed = true
+            yasb.win.never_activate(bar.hwnd)
             yasb.win.set_backdrop(bar.hwnd, bar.config.backdrop)
             if bar.config.reserve_space {
                 let k = bar.screen.scale
@@ -210,6 +220,7 @@ pub fn State.click(mut s: State, id: u64, index: u64) {
         if bar.id == id && index < bar.widgets.len() {
             bar.widgets[index].widget.alternate = !bar.widgets[index].widget.alternate
             bar.widgets[index].face = bar.widgets[index].widget.face()
+            bar.fitted = false
         }
     }
 }
