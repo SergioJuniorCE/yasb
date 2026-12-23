@@ -16,6 +16,7 @@ pub enum Reading {
     Net { luid: u64, received: u64, sent: u64, at_ms: u64 }
     Language { tag: str, name: str }
     Bin { count: u64, bytes: u64 }
+    Plan { name: str }
     Missing
 }
 
@@ -158,6 +159,7 @@ pub fn Widget.face(w: Widget) -> Face {
             f.text("lang[country_code]", tag[at..tag.len()].clone())
             f.text("lang[full_name]", name)
         }
+        .Plan { name } => f.text("active_plan", name)
         .Bin { count, bytes } => {
             f.num("count", count.to_f64())
             f.text("size", size_text(bytes))

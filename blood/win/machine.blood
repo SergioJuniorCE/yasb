@@ -175,6 +175,7 @@ pub fn measure(mut w: yasb.Widget, at_ms: u64) needs { Raw } {
         .NetworkTraffic => w.take(network(at_ms))
         .Language => w.take(language())
         .Bin => w.take(recycle_bin())
+        .PowerPlan => w.take(active_plan())
     }
 }
 

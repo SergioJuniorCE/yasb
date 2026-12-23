@@ -23,7 +23,7 @@ priv fn say(text: str) needs { std.sys.Stdio } {
 }
 
 priv fn readings() needs { std.sys.Stdio, std.sys.Clock, yasb.win.Raw } {
-    let names: Vec<str> = ["Clock", "Cpu", "Memory", "Battery", "Disk", "ActiveWindow", "NetworkTraffic", "Language", "Bin"]
+    let names: Vec<str> = ["Clock", "Cpu", "Memory", "Battery", "Disk", "ActiveWindow", "NetworkTraffic", "Language", "Bin", "PowerPlan"]
     let errs = yasb.Issues {}
     let widgets: Vec<yasb.Widget> = []
     for name in names {

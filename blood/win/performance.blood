@@ -57,7 +57,7 @@ priv fn value(handle: u64) -> f64 needs { Raw } {
     // PDH_FMT_DOUBLE | PDH_FMT_NOCAP100. Both VALID_DATA and NEW_DATA are usable.
     if Raw.query_value(handle, 0x8200, 0, mut buffer) != 0 || word32(buffer, 0) > 1 { return 0.0 }
     let n = std.f64.from_bits(buffer[1])
-    if n > 0.0 && n < 1.0e7 { n } else { 0.0 }
+    if n > 0.0 && n < 1.0e12 { n } else { 0.0 }
 }
 
 pub struct Detail {

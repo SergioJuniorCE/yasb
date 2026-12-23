@@ -1,0 +1,168 @@
+namespace yasb.win
+
+pub struct Keyboard {
+    pub id: u64
+    pub tag: str
+    pub name: str
+    pub code: str
+    pub country: str
+    pub native: str
+    pub current: bool
+}
+
+priv fn locale_field(tag: Vec<u16>, field: u32) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let value: Vec<u16> = [0u16 for _ in 0..256u64]
+    if Raw.locale_info(tag, field, mut value, 256) == 0 { return "" }
+    narrow(value)
+}
+
+pub fn keyboards(hwnd: u64) -> Vec<Keyboard> needs { Raw } {
+    let list: Vec<Keyboard> = []
+    if !(std.os.target() is .Windows) { return list }
+    let pid: u32 = 0
+    let current = Raw.keyboard_layout(Raw.window_thread(hwnd, mut pid))
+    let handles = words(256)
+    let count = Raw.layouts(256, mut handles)
+    if count <= 0 { return list }
+    for i in 0..count.to_u64() {
+        let id = handles[i]
+        let tag: Vec<u16> = [0u16 for _ in 0..85u64]
+        if Raw.locale_name((id & 65535).to_u32(), mut tag, 85, 0) == 0 { continue }
+        list.push(Keyboard {
+            id, tag: narrow(tag), current: current == id
+            name: locale_field(tag, 2), native: locale_field(tag, 4)
+            code: locale_field(tag, 0x59), country: locale_field(tag, 0x5a)
+        })
+    }
+    list
+}
+
+/// Only the remembered application and an installed layout can be addressed.
+pub fn switch_keyboard(hwnd: u64, layout: str) -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) || hwnd == 0 { return false }
+    for k in keyboards(hwnd) {
+        if "${k.id}" == layout { return Raw.post(hwnd, 0x50, 0, k.id) != 0 }
+    }
+    false
+}
+
+pub fn foreground_app() -> u64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 0 }
+    let hwnd = Raw.foreground()
+    let pid: u32 = 0
+    if hwnd == 0 || Raw.window_thread(hwnd, mut pid) == 0 || pid == Raw.process_id() { return 0 }
+    match class_of(hwnd) {
+        "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => 0
+        _ => hwnd
+    }
+}
+
+pub fn caps_lock() -> bool needs { Raw } {
+    if std.os.target() is .Windows { (Raw.key_state(20) & 1) != 0 } else { false }
+}
+
+pub fn shell_action(action: str) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    match action {
+        "bin-open" => { let _ = Raw.shell(0, 0, wide("shell:RecycleBinFolder"), 0, 0, 1) }
+        // Keep the Windows confirmation dialog. No paths or flags come from QML.
+        "bin-empty" => { let _ = Raw.empty_bin(0, 0, 4) }
+        "alarm-beep" => { let _ = Raw.beep(0x40) }
+        "power-settings" => { let _ = Raw.shell(0, 0, wide("ms-settings:powersleep"), 0, 0, 1) }
+        _ => {}
+    }
+}
+
+pub struct Adapter { pub name: str = "", pub wifi: bool = false, pub ip: str = "" }
+
+pub fn adapter() -> Adapter needs { Raw } {
+    if !(std.os.target() is .Windows) { return Adapter {} }
+    let index: u32 = 0
+    if Raw.best_interface(0x0808_0808, mut index) != 0 { return Adapter {} }
+    let row = words(169)
+    row[1] = index.to_u64()
+    if Raw.interface_row(mut row) != 0 { return Adapter {} }
+    let result = Adapter { name: text_at(row, 28, 257), wifi: word32(row, 1128) == 71 }
+    // MIB_IPADDRTABLE has a 4-byte count followed by 24-byte MIB_IPADDRROW entries.
+    let table = words(1024)
+    let bytes: u32 = 8192
+    if Raw.ip_table(mut table, mut bytes, 0) == 0 {
+        for i in 0..std.num.min(341u64, word32(table, 0).to_u64()) {
+            let offset = 4 + i * 24
+            if word32(table, offset + 4) != index { continue }
+            let a = word32(table, offset)
+            if a != 0 {
+                result.ip = "${a & 255}.${(a >> 8) & 255}.${(a >> 16) & 255}.${a >> 24}"
+                break
+            }
+        }
+    }
+    result
+}
+
+pub fn saver_active() -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) { return false }
+    let p = words(2)
+    Raw.power_status(mut p) != 0 && ((p[0] >> 24) & 255) == 1
+}
+
+pub struct Drive {
+    pub letter: str
+    pub label: str
+    pub removable: bool
+    pub total: u64
+    pub free: u64
+    pub read: f64
+    pub write: f64
+}
+
+pub struct Disks {
+    priv query: u64 = 0
+    priv mask: u32 = 0
+    priv rates: Vec<(u64, u64)> = []
+}
+
+pub fn Disks.close(d: Disks) needs { Raw } {
+    if std.os.target() is .Windows && d.query != 0 { let _ = Raw.query_close(d.query) }
+}
+
+/// Poll local volumes only. A disconnected network mapping can otherwise block the GUI thread.
+pub fn Disks.sample(mut d: Disks) -> Vec<Drive> needs { Raw } {
+    let out: Vec<Drive> = []
+    if !(std.os.target() is .Windows) { return out }
+    let mask = Raw.drive_mask()
+    let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if d.mask != mask {
+        d.close()
+        d = Disks { mask }
+        let query: u64 = 0
+        if Raw.query_open(0, 0, mut query) == 0 { d.query = query }
+        for i in 0..26u64 {
+            let letter = letters[i..i + 1]
+            let kind = if (mask & (1u32 << i.to_u32())) != 0 { Raw.drive_type(wide("$letter:\\")) } else { 0 }
+            if query != 0 && (kind == 2 || kind == 3) {
+                d.rates.push((add_counter(query, "\\LogicalDisk($letter:)\\Disk Read Bytes/sec"), add_counter(query, "\\LogicalDisk($letter:)\\Disk Write Bytes/sec")))
+            } else { d.rates.push((0, 0)) }
+        }
+    }
+    if d.query != 0 { let _ = Raw.query_collect(d.query) }
+    for i in 0..26u64 {
+        if (mask & (1u32 << i.to_u32())) == 0 { continue }
+        let letter = letters[i..i + 1].clone()
+        let root = wide("$letter:\\")
+        let kind = Raw.drive_type(root)
+        if kind != 2 && kind != 3 { continue }
+        if disk(letter) is .Disk { total, free } {
+            let name: Vec<u16> = [0u16 for _ in 0..261u64]
+            let _ = Raw.volume_name(root, mut name, 261, 0, 0, 0, 0, 0)
+            out.push(Drive {
+                letter: move letter, label: narrow(name), total, free, removable: kind == 2
+                read: value(d.rates[i].0), write: value(d.rates[i].1)
+            })
+        }
+    }
+    out
+}
+
+pub fn Disks.new() -> Disks { Disks {} }

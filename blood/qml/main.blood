@@ -21,7 +21,13 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     defer s.close()
     let counters = yasb.win.Counters.open()
     defer counters.close()
-    let _ = s.measure(std.sys.Clock.now() / 1_000_000)
+    let services = Services {}
+    defer services.disks.close()
+    let initial = std.sys.Clock.now() / 1_000_000
+    let _ = s.measure(initial)
+    let saved = yasb.home.read_file("${s.home}/blood-clock.json") ?? "{}"
+    if !qt.json("clockData", saved) { let _ = qt.json("clockData", "{}") }
+    publish_due(mut services, s, initial, true)
     monitors(s, counters)
     if !qt.json("live", readings(s)) || !qt.json("bars", layouts(s)) { return 2 }
     qt.import_path(ui)
@@ -39,6 +45,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
         while qt.next() is .Some(message) {
             if message == "stop" { return 0 }
             if message == "reload" { let _ = s.load() }
+            handle_event(mut services, mut s, message, now)
             action(mut s, message)
             dirty = true
         }
@@ -48,6 +55,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
         }
         let reload = before != s.next_id || before_count != s.bars.len()
         if s.measure(now) || reload { dirty = true }
+        publish_due(mut services, s, now, reload)
         if reload || now >= sampled + 2000 {
             monitors(s, counters)
             sampled = now

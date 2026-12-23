@@ -13,6 +13,41 @@ pub fn address(h: Option<Handle>) -> u64 { match h { .Some(x) => x.addr, .None =
 
 pub shareable extern service Raw {
     @target(os = "windows")
+    fn ip_table(@ptr mut table: [u64], mut size: u32, order: i32) -> u32 = "GetIpAddrTable";
+    @target(os = "windows")
+    fn drive_mask() -> u32 = "GetLogicalDrives";
+    @target(os = "windows")
+    fn drive_type(@ptr root: [u16]) -> u32 = "GetDriveTypeW";
+    @target(os = "windows")
+    fn volume_name(@ptr path: [u16], @ptr mut name: [u16], cap: u32, serial: u64, length: u64, flags: u64, fs: u64, size: u32) -> i32 = "GetVolumeInformationW";
+    @target(os = "windows")
+    fn layouts(cap: i32, @ptr mut list: [u64]) -> i32 = "GetKeyboardLayoutList";
+    @target(os = "windows")
+    fn key_state(key: i32) -> i16 = "GetKeyState";
+    @target(os = "windows")
+    fn post(hwnd: u64, msg: u32, w: u64, l: u64) -> i32 = "PostMessageW";
+    @target(os = "windows")
+    fn shell(hwnd: u64, verb: u64, @ptr target: [u16], args: u64, dir: u64, show: i32) -> i64 = "ShellExecuteW";
+    @target(os = "windows")
+    fn empty_bin(owner: u64, root: u64, flags: u32) -> i32 = "SHEmptyRecycleBinW";
+    @target(os = "windows")
+    fn beep(kind: u32) -> i32 = "MessageBeep";
+    @target(os = "windows")
+    fn schemes(root: u64, scheme: u64, group: u64, access: u32, index: u32, @ptr mut id: [u64], mut size: u32) -> u32 = "PowerEnumerate";
+    @target(os = "windows")
+    fn scheme_name(root: u64, @ptr id: [u64], group: u64, setting: u64, @ptr mut name: [u16], mut size: u32) -> u32 = "PowerReadFriendlyName";
+    @target(os = "windows")
+    fn scheme_get(root: u64, mut id: u64) -> u32 = "PowerGetActiveScheme";
+    @target(os = "windows")
+    fn scheme_set(root: u64, @ptr id: [u64]) -> u32 = "PowerSetActiveScheme";
+    @target(os = "windows")
+    fn guid_text(ptr: u64, @ptr mut buf: [u16], cap: i32) -> i32 = "StringFromGUID2";
+    @target(os = "windows")
+    fn parse_guid(@ptr text: [u16], @ptr mut id: [u64]) -> i32 = "CLSIDFromString";
+    @target(os = "windows")
+    fn local_free(ptr: u64) -> u64 = "LocalFree";
+
+    @target(os = "windows")
     fn topology(relation: u32, @ptr mut out: [u64], mut bytes: u32) -> i32 = "GetLogicalProcessorInformationEx";
     @target(os = "windows")
     fn performance(@ptr mut out: [u64], bytes: u32) -> i32 = "GetPerformanceInfo";

@@ -1,0 +1,60 @@
+/// Plan selection uses the GUID Windows enumerated, even when names are duplicated.
+namespace yasb.win
+
+pub struct Plan {
+    pub id: str
+    pub name: str
+    pub active: bool
+    priv guid: Vec<u64>
+}
+
+priv fn current_guid() -> Vec<u64> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let address: u64 = 0
+    if Raw.scheme_get(0, mut address) != 0 || address == 0 { return [] }
+    // Round-trip through the Windows GUID codec to copy the allocated GUID into owned storage.
+    let buf: Vec<u16> = [0u16 for _ in 0..40u64]
+    let n = Raw.guid_text(address, mut buf, 40)
+    let _ = Raw.local_free(address)
+    let id = words(2)
+    if n == 0 || Raw.parse_guid(buf, mut id) != 0 { return [] }
+    id
+}
+
+priv fn plan_name(id: Vec<u64>) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) || id.len() != 2 { return "" }
+    let name: Vec<u16> = [0u16 for _ in 0..1024u64]
+    let bytes: u32 = 2048
+    if Raw.scheme_name(0, id, 0, 0, mut name, mut bytes) == 0 { narrow(name) } else { "" }
+}
+
+priv fn active_plan() -> yasb.Reading needs { Raw } {
+    let name = plan_name(current_guid())
+    if name.is_empty() { .Missing } else { .Plan { name: move name } }
+}
+
+pub fn plans() -> Vec<Plan> needs { Raw } {
+    let out: Vec<Plan> = []
+    if !(std.os.target() is .Windows) { return out }
+    let current = current_guid()
+    for i in 0..256u64 {
+        let guid = words(2)
+        let bytes: u32 = 16
+        if Raw.schemes(0, 0, 0, 16, i.to_u32(), mut guid, mut bytes) != 0 { break }
+        let id = "${guid[0]}-${guid[1]}"
+        let name = plan_name(guid)
+        let active = current == guid
+        out.push(Plan { id: move id, name: move name, active, guid: move guid })
+    }
+    out
+}
+
+pub fn select_plan(id: str) -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) { return false }
+    for plan in plans() {
+        if plan.id == id {
+            return plan.active || (Raw.scheme_set(0, plan.guid) == 0 && current_guid() == plan.guid)
+        }
+    }
+    false
+}

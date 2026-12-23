@@ -1,0 +1,166 @@
+/// Publish each system service once, even with several bars on several screens.
+namespace yasb.qml
+
+priv struct Services {
+    disks: yasb.win.Disks = yasb.win.Disks.new()
+    target: u64 = 0
+    keyboard_target: u64 = 0
+    quick: u64 = 0
+    second: u64 = 0
+    slow: u64 = 0
+    plans_due: u64 = 0
+    network_start: u64 = 0
+    interface: u64 = 0
+}
+
+priv fn enabled(s: yasb.runtime.State, kind: yasb.Kind) -> bool {
+    for bar in s.bars {
+        for item in bar.widgets { if item.widget.settings.kind == kind { return true } }
+    }
+    false
+}
+
+priv fn publish_plans(error: str) needs { yasb.win.Raw, qt.Host } {
+    let plans: Vec<str> = []
+    let active = ""
+    for p in yasb.win.plans() {
+        if p.active { active = p.id.clone() }
+        plans.push("{\"id\":${quoted(p.id)},\"name\":${quoted(p.name)}}")
+    }
+    let _ = qt.json("plans", "{\"items\":[${std.text.join(plans, ",")}],\"active\":${quoted(active)},\"error\":${quoted(error)}}")
+}
+
+priv fn publish_drives(mut disks: yasb.win.Disks) needs { yasb.win.Raw, qt.Host } {
+    let drives: Vec<str> = []
+    for d in disks.sample() {
+        let kind = if d.removable { "USB" } else { "Local" }
+        let item = "{\"letter\":\"${d.letter}\",\"name\":${quoted(d.label)},\"type\":\"$kind\","
+        item.push("\"total\":${d.total},\"free\":${d.free},\"read\":${yasb.fixed(d.read, 0)},\"write\":${yasb.fixed(d.write, 0)}}")
+        drives.push(move item)
+    }
+    let _ = qt.json("drives", "[${std.text.join(drives, ",")}]")
+}
+
+priv fn publish_keyboard(target: u64) needs { yasb.win.Raw, qt.Host } {
+    let layouts: Vec<str> = []
+    for k in yasb.win.keyboards(target) {
+        let row = "{\"id\":\"${k.id}\",\"name\":${quoted(k.name)},\"current\":${k.current},"
+        row.push("\"tag\":${quoted(k.tag)},\"code\":${quoted(k.code)},\"country\":${quoted(k.country)},\"native\":${quoted(k.native)}}")
+        layouts.push(move row)
+    }
+    let _ = qt.json("layouts", "[${std.text.join(layouts, ",")}]")
+    qt.boolean("capsLock", yasb.win.caps_lock())
+}
+
+priv fn publish_traffic(mut services: Services, w: yasb.Widget, now: u64) needs { yasb.win.Raw, qt.Host } {
+    if w.last is .Net { luid, .. } {
+        if services.interface != luid || services.network_start == 0 {
+            services.interface = luid
+            services.network_start = now
+        }
+        let a = yasb.win.adapter()
+        let r = w.rate
+        let data = "{\"connected\":true,\"profileName\":${quoted(a.name)},\"adapterName\":${quoted(a.name)},\"ipAddress\":${quoted(a.ip)},\"isWifi\":${a.wifi},"
+        data.push("\"downloadRate\":${yasb.fixed(r.down, 1)},\"uploadRate\":${yasb.fixed(r.up, 1)},")
+        data.push("\"sessionDownloaded\":${r.down_bytes},\"sessionUploaded\":${r.up_bytes},\"sessionSeconds\":${(now - services.network_start) / 1000}}")
+        let _ = qt.json("traffic", data)
+    } else {
+        services.network_start = 0
+        let _ = qt.json("traffic", "{}")
+    }
+}
+
+priv fn publish_reading(s: yasb.runtime.State, kind: yasb.Kind, mut services: Services, now: u64) needs { yasb.win.Raw, qt.Host } {
+    for bar in s.bars {
+        for item in bar.widgets {
+            let w = item.widget
+            if w.settings.kind != kind { continue }
+            if kind == .NetworkTraffic { publish_traffic(mut services, w, now); return }
+            match w.last {
+                .Window { title, class, exe, hwnd } => {
+                    let _ = qt.json("foreground", "{\"title\":${quoted(title)},\"className\":${quoted(class)},\"exe\":${quoted(exe)},\"hwnd\":\"$hwnd\"}")
+                }
+                .Bin { count, bytes } => { let _ = qt.json("bin", "{\"count\":$count,\"bytes\":$bytes}") }
+                .Battery { percent, plugged, charging, seconds } => {
+                    let remaining = match seconds { .Some(t) => "$t", .None => "-1" }
+                    let _ = qt.json("battery", "{\"percent\":$percent,\"pluggedIn\":$plugged,\"charging\":$charging,\"timeRemaining\":$remaining}")
+                }
+                .Missing => {
+                    if kind == .Battery { let _ = qt.json("battery", "{}") }
+                    if kind == .ActiveWindow { let _ = qt.json("foreground", "{}") }
+                    if kind == .Bin { let _ = qt.json("bin", "{}") }
+                }
+                _ => {}
+            }
+            return
+        }
+    }
+}
+
+priv fn publish_due(mut v: Services, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host } {
+    if reload || now >= v.quick {
+        v.quick = now + 250
+        publish_reading(s, .ActiveWindow, mut v, now)
+        if enabled(s, .Language) {
+            let front = yasb.win.foreground_app()
+            if front != 0 { v.target = front }
+            publish_keyboard(v.target)
+        }
+    }
+    if reload || now >= v.second {
+        v.second = now + 1000
+        publish_reading(s, .NetworkTraffic, mut v, now)
+        publish_reading(s, .Bin, mut v, now)
+        publish_reading(s, .Battery, mut v, now)
+        if enabled(s, .Battery) { qt.boolean("saver", yasb.win.saver_active()) }
+    }
+    if reload || now >= v.slow {
+        v.slow = now + 2000
+        if enabled(s, .Disk) { publish_drives(mut v.disks) }
+    }
+    if reload || now >= v.plans_due {
+        v.plans_due = now + 5000
+        if enabled(s, .PowerPlan) { publish_plans("") }
+    }
+}
+
+priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, now: u64) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
+    if message.starts_with("plan ") && enabled(s, .PowerPlan) {
+        let ok = yasb.win.select_plan(message[5..message.len()])
+        publish_plans(if ok { "" } else { "Windows could not apply this power plan." })
+        v.plans_due = now + 5000
+    } else if message.starts_with("keyboard ") && enabled(s, .Language) {
+        let _ = yasb.win.switch_keyboard(v.keyboard_target, message[9..message.len()])
+        v.keyboard_target = 0
+        v.quick = 0
+    } else if message.starts_with("clock-save ") && message.len() < 60000 {
+        let data = message[11..message.len()]
+        if (try std.json.Value.parse(data)).is_ok() {
+            if !(try std.sys.Fs.write_atomic("${s.home}/blood-clock.json", std.bytes.of_str(data))).is_ok() {
+                s.log.say("Could not save timers and alarms")
+            }
+        }
+    } else {
+        match message {
+            "plans-refresh" => v.plans_due = 0
+            "keyboard-remember" => { v.keyboard_target = v.target; v.quick = 0 }
+            "keyboard-refresh" => v.quick = 0
+            "traffic-reset" | "traffic-refresh" => {
+                for bar in mut s.bars {
+                    for item in mut bar.widgets {
+                        if item.widget.settings.kind != .NetworkTraffic { continue }
+                        item.widget.due_ms = 0
+                        if message == "traffic-reset" {
+                            item.widget.rate = yasb.Rate {}
+                            item.widget.last = .Missing
+                            v.network_start = 0
+                        }
+                    }
+                }
+                v.second = 0
+            }
+            "bin-open" | "bin-empty" | "alarm-beep" | "power-settings" => yasb.win.shell_action(message)
+            _ => {}
+        }
+    }
+}

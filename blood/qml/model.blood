@@ -36,7 +36,22 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
             .Center => "center"
             .End => if c.edge.vertical() { "bottom" } else { "right" }
         }
-        let kind = match placed.widget { "Cpu" => "Cpu", "Memory" => "Memory", _ => "Face" }
+        // Explicit YAML overrides retain Blood's templates, including custom widget names.
+        let custom = (try std.sys.Fs.exists("${s.home}/widgets/${placed.widget}.yaml")).ok() ?? false
+        let kind = if !present || custom { "Face" } else {
+            match bar.widgets[i].widget.settings.kind {
+                .Cpu => "Cpu"
+                .Memory => "Memory"
+                .Clock => "Clock"
+                .ActiveWindow => "ActiveWindow"
+                .Disk => "Disk"
+                .Language => "Language"
+                .NetworkTraffic => "NetworkTraffic"
+                .Bin => "Bin"
+                .Battery => "Battery"
+                .PowerPlan => "PowerPlan"
+            }
+        }
         let color = if present { match bar.widgets[i].widget.settings.color { .Some(p) => paint(p), .None => "null" } } else { "null" }
         items.push("{\"slot\":\"$slot\",\"file\":${quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
     }

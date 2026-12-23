@@ -9,6 +9,13 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .Center, widget: "Custom" }
             yasb.Placed { slot: .Center, widget: "Clock" }
             yasb.Placed { slot: .End, widget: "Memory" }
+            yasb.Placed { slot: .End, widget: "Disk" }
+            yasb.Placed { slot: .End, widget: "Language" }
+            yasb.Placed { slot: .End, widget: "Battery" }
+            yasb.Placed { slot: .End, widget: "NetworkTraffic" }
+            yasb.Placed { slot: .End, widget: "ActiveWindow" }
+            yasb.Placed { slot: .End, widget: "Bin" }
+            yasb.Placed { slot: .End, widget: "PowerPlan" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -31,12 +38,22 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     qt.boolean("testing", true)
     if !qt.json("cpu", "{\"percent\":{\"total\":42},\"cores\":{\"total\":8}}") { return 6 }
     if !qt.json("memory", "{\"total\":4096,\"available\":1024}") { return 6 }
+    qt.boolean("capsLock", false)
+    qt.boolean("saver", false)
+    let _ = qt.json("clockData", "{}")
+    let _ = qt.json("drives", "[{\"letter\":\"C\",\"name\":\"System\",\"type\":\"Local\",\"total\":100,\"free\":40,\"read\":0,\"write\":0}]")
+    let _ = qt.json("layouts", "[{\"id\":\"1\",\"name\":\"English\",\"code\":\"en\",\"country\":\"US\",\"native\":\"English\",\"tag\":\"en-US\",\"current\":true}]")
+    let _ = qt.json("battery", "{\"percent\":82,\"pluggedIn\":false,\"charging\":false,\"timeRemaining\":7200}")
+    let _ = qt.json("traffic", "{\"connected\":true,\"downloadRate\":2000,\"uploadRate\":1500,\"sessionDownloaded\":6000,\"sessionUploaded\":3000,\"adapterName\":\"Test\"}")
+    let _ = qt.json("foreground", "{\"title\":\"Test window\",\"className\":\"Editor\",\"exe\":\"editor.exe\",\"hwnd\":\"42\"}")
+    let _ = qt.json("bin", "{\"count\":2,\"bytes\":4096}")
+    let _ = qt.json("plans", "{\"items\":[{\"id\":\"1\",\"name\":\"Balanced\"}],\"active\":\"1\"}")
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..30u64 {
         if !qt.wait(100) { break }
         if qt.next() is .Some(value) {
-            if value == "42% 75%" { return 0 }
+            if value == "smoke-ok" { return 0 }
         }
     }
     8

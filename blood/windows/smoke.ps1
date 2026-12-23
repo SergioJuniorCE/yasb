@@ -116,6 +116,43 @@ bars:
     Start-Sleep 1
     Shot 'clicked'
 
+    if (Test-Path "$Bin/bloodqt.dll") {
+        # Exercise real, read-only popup interactions on the Windows desktop.
+        $number = 4
+        foreach ($example in @(
+            @{ widget = "Clock"; title = "Calendar" }
+            @{ widget = "Disk"; title = "Disk" }
+            @{ widget = "NetworkTraffic"; title = "Network Traffic" }
+            @{ widget = "Language"; title = "Keyboard layouts" }
+            @{ widget = "PowerPlan"; title = "Power Plans" }
+        )) {
+            $number++
+            $widget = $example.widget
+            Set-Content $config @"
+bars:
+  popup:
+    always_on_top: true
+    length: auto
+    widgets: { center: [$widget] }
+"@
+            Wait-For "$widget bar is visible" { [Native.Win]::IsWindowVisible((Bar $number)) }
+            Start-Sleep -Milliseconds 900
+            $rect = Rect (Bar $number)
+            [Native.Win]::SetCursorPos(($rect.L + $rect.R) / 2, ($rect.T + $rect.B) / 2) | Out-Null
+            Start-Sleep -Milliseconds 200
+            [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+            [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+            Wait-For "$widget opens its popup" {
+                $popup = [Native.Win]::FindWindowW([NullString]::Value, $example.title)
+                $ownerId = [uint32] 0
+                [Native.Win]::GetWindowThreadProcessId($popup, [ref] $ownerId) | Out-Null
+                $ownerId -eq $bar.Id -and [Native.Win]::IsWindowVisible($popup)
+            }
+            Start-Sleep -Milliseconds 500
+            Shot $widget
+        }
+    }
+
     Yasbc stop | Out-Null
     if (-not $bar.WaitForExit(10000)) { throw 'stop did not end yasb' }
     Write-Host "yasb exited with $($bar.ExitCode)"

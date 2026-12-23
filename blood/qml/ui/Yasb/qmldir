@@ -5,3 +5,15 @@ MemoryMonitor 1.0 MemoryMonitor.qml
 Backdrop 1.0 Backdrop.qml
 GraphicsMemory 1.0 GraphicsMemory.qml
 Hotkey 1.0 Hotkey.qml
+ActiveWindowTracker 1.0 ActiveWindowTracker.qml
+AlarmClock 1.0 AlarmClock.qml
+BatteryHistory 1.0 BatteryHistory.qml
+BatteryMonitor 1.0 BatteryMonitor.qml
+DiskMonitor 1.0 DiskMonitor.qml
+KeyboardLanguage 1.0 KeyboardLanguage.qml
+NetworkTrafficMonitor 1.0 NetworkTrafficMonitor.qml
+RecycleBin 1.0 RecycleBin.qml
+TimeZones 1.0 TimeZones.qml
+singleton PowerPlans 1.0 PowerPlans.qml
+singleton ClockStore 1.0 ClockStore.qml
+singleton Usage 1.0 Usage.qml

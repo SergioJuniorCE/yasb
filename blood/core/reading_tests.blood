@@ -72,3 +72,13 @@ test "an icon is enough to show a widget" {
     w.take(.Bin { count: 0, bytes: 0 })
     assert w.face().shown && w.face().text == ""
 }
+
+test "power plan name and alternate label" {
+    assert kind_of("PowerPlan") == .Some(.PowerPlan)
+    let plan = widget(.PowerPlan)
+    assert !plan.face().shown
+    plan.take(.Plan { name: "Balanced" })
+    assert plan.face().text == "Balanced"
+    plan.alternate = true
+    assert plan.face().text == "Power Plan"
+}

@@ -50,7 +50,7 @@ if ($LASTEXITCODE -ne 0) { throw 'rc failed' }
 $rsp = Join-Path $obj 'link.rsp'
 @($objs.FullName) + (Join-Path $obj 'app.res') | ForEach-Object { '"' + $_ + '"' } | Set-Content $rsp
 $libs = 'kernel32 synchronization bcrypt ws2_32 legacy_stdio_definitions msvcrt ucrt vcruntime ' +
-        'user32 gdi32 shell32 advapi32 dwmapi shcore iphlpapi psapi pdh ole32 oleaut32 imm32 ' +
+        'user32 gdi32 shell32 advapi32 dwmapi shcore iphlpapi psapi pdh powrprof ole32 oleaut32 imm32 ' +
         'd3d12 dxgi dwrite dcomp dxguid' -split ' ' | ForEach-Object { "$_.lib" }
 & lld-link.exe /NOLOGO /Brepro "/SUBSYSTEM:$Subsystem" /ENTRY:mainCRTStartup /STACK:8388608 `
     /NODEFAULTLIB:libcmt /MANIFEST:NO /OPT:REF /OPT:SAFEICF "/OUT:$Out" "@$rsp" @libs @ExtraLibs

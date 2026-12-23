@@ -6,6 +6,10 @@ Package {
     deps: [Dep { name: "yasb.core" }]
     ffi: Ffi {
         symbols: [
+            "GetIpAddrTable", "GetLogicalDrives", "GetDriveTypeW", "GetVolumeInformationW", "GetKeyboardLayoutList",
+            "GetKeyState", "PostMessageW", "ShellExecuteW", "SHEmptyRecycleBinW",
+            "MessageBeep", "PowerEnumerate", "PowerReadFriendlyName", "PowerGetActiveScheme",
+            "PowerSetActiveScheme", "StringFromGUID2", "CLSIDFromString", "LocalFree",
             "GetLogicalProcessorInformationEx", "GetPerformanceInfo", "PdhOpenQueryW", "PdhAddEnglishCounterW",
             "PdhCollectQueryData", "PdhGetFormattedCounterValue", "PdhCloseQuery",
             "GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetDiskFreeSpaceExW", "GetLocalTime",
@@ -18,6 +22,6 @@ Package {
             "CreateNamedPipeW", "ConnectNamedPipe", "DisconnectNamedPipe", "CallNamedPipeW", "ReadFile", "WriteFile",
             "CloseHandle", "GetLastError", "CreateMutexW", "MessageBoxW",
         ]
-        windows: Link { libs: ["kernel32", "user32", "shell32", "advapi32", "dwmapi", "shcore", "iphlpapi", "psapi", "pdh"] }
+        windows: Link { libs: ["kernel32", "user32", "shell32", "advapi32", "dwmapi", "shcore", "iphlpapi", "psapi", "pdh", "powrprof", "ole32"] }
     }
 }

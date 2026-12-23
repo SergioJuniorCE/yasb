@@ -52,7 +52,8 @@ Instantiator {
             for (const item of modelData.items) {
                 const kind = item.kind
                 const path = kind === "Face" ? "Face.qml"
-                    : vertical ? "SideMonitor.qml" : "Yasb/Widgets/" + kind + "/" + kind + ".qml"
+                    : vertical && !["Clock", "Bin", "ActiveWindow"].includes(kind) ? "SideMonitor.qml"
+                    : "Yasb/Widgets/" + kind + "/" + kind + ".qml"
                 if (!slots[item.slot]) slots[item.slot] = []
                 slots[item.slot].push({ index: item.index, color: item.color, name: kind, url: item.file ? localFile(item.file) : Qt.resolvedUrl(path) })
             }
@@ -82,19 +83,10 @@ Instantiator {
             }
         }
 
-        Timer {
-            running: Blood.state.testing
-            interval: 250
-            onTriggered: {
-                const cpu = bar.leftSlot.content.children[0].item
-                const memory = bar.rightSlot.content.children[0].item
-                const custom = bar.centerSlot.content.children[0].item
-                const label = bar.centerSlot.content.children[1].item
-                if (label.face.text === "12:30" && custom.text === "#ffcc00") {
-                    cpu.togglePopup()
-                    Blood.send(cpu.text + " " + memory.text)
-                }
-            }
+        Loader {
+            active: Blood.state.testing
+            source: "Smoke.qml"
+            onLoaded: item.check(bar)
         }
     }
 }
