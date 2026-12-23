@@ -1,4 +1,5 @@
 // What Quick Launch asks of Windows. Each question gets its rows later, as nothing here may hold up the bar.
+#define NOMINMAX
 #include <winsock2.h> // before windows.h
 #include "worker.h"
 #include <ws2tcpip.h>
@@ -39,6 +40,7 @@ using std::string, std::wstring;
 using Args = std::vector<wstring>;
 
 struct Rows : yasb::Records {
+    template<class T> Rows& add(const T& value) { Records::add(value); return *this; }
     // As it is, but for the two marks
     Rows& raw(string part) {
         for (char& c : part) if (c == '\x1f' || c == '\x1e' || c == '\0') c = ' ';
@@ -177,7 +179,7 @@ struct Everything {
         dll = LoadLibraryW((wstring(path) + L"\\ui\\Everything64.dll").c_str());
     }
     bool running() const {
-        const auto version = get<DWORD __stdcall()>("Everything_GetMajorVersion");
+        const auto version = get<DWORD()>("Everything_GetMajorVersion");
         return version && version();
     }
     static wstring program() {
@@ -197,11 +199,11 @@ struct Everything {
         return {};
     }
     bool search(Rows& r, const wstring& query, unsigned most) const {
-        const auto text = get<void __stdcall(LPCWSTR)>("Everything_SetSearchW");
-        const auto max = get<void __stdcall(DWORD)>("Everything_SetMax"), flags = get<void __stdcall(DWORD)>("Everything_SetRequestFlags"), sort = get<void __stdcall(DWORD)>("Everything_SetSort");
-        const auto ask = get<BOOL __stdcall(BOOL)>("Everything_QueryW");
-        const auto count = get<DWORD __stdcall()>("Everything_GetNumResults");
-        const auto path = get<DWORD __stdcall(DWORD, LPWSTR, DWORD)>("Everything_GetResultFullPathNameW");
+        const auto text = get<void(LPCWSTR)>("Everything_SetSearchW");
+        const auto max = get<void(DWORD)>("Everything_SetMax"), flags = get<void(DWORD)>("Everything_SetRequestFlags"), sort = get<void(DWORD)>("Everything_SetSort");
+        const auto ask = get<BOOL(BOOL)>("Everything_QueryW");
+        const auto count = get<DWORD()>("Everything_GetNumResults");
+        const auto path = get<DWORD(DWORD, LPWSTR, DWORD)>("Everything_GetResultFullPathNameW");
         if (!text || !max || !flags || !sort || !ask || !count || !path) return false;
         static std::mutex one;
         const std::lock_guard guard(one);
