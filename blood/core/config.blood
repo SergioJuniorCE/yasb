@@ -1,0 +1,224 @@
+/// `config.yaml`: the same keys, defaults and rules as `src/core/validation`. An unknown key is an
+/// error, so a typo never passes silently.
+namespace yasb
+
+@derive(Copy, Eq, Show)
+pub enum AutoHide { Never, Always, Maximized }
+
+@derive(Copy, Eq, Show)
+pub enum Slot { Start, Center, End }
+
+pub struct Placed {
+    pub slot: Slot
+    pub widget: str
+}
+
+pub struct BarConfig {
+    pub name: str
+    pub enabled: bool = true
+    pub theme: str = ""
+    pub screens: Vec<str> = ["*"]
+    pub edge: Edge = Edge.Top
+    pub align: Align = Align.Center
+    pub length: Length = Length.Percent { of: 100 }
+    pub thickness: i64 = 40
+    pub margin: Margin = Margin {}
+    pub reserve_space: bool = false
+    pub always_on_top: bool = false
+    pub hide_on_fullscreen: bool = false
+    pub auto_hide: AutoHide = AutoHide.Never
+    pub backdrop: bool = false
+    pub widgets: Vec<Placed> = []
+}
+
+pub struct Config {
+    pub update_check: bool = true
+    pub bars: Vec<BarConfig> = []
+}
+
+/// Keys every 2.x config had and 3.0 never accepts.
+priv fn from_v2(key: str) -> bool { key == "watch_config" || key == "watch_stylesheet" || key == "widgets" }
+
+pub fn parse_config(source: str, mut errs: Issues) -> Config {
+    let config = Config {}
+    let doc = try { yaml.parse(source)? } catch {
+        yaml.Error { line, msg, .. } => { errs.add("line $line", msg); return config }
+    }
+    let theme = ""
+    let has_bars = false
+    if doc.root_id() is .Some(root) {
+        for item in entries(doc, root, "config.yaml", mut errs) {
+            let (key, id) = item
+            match key {
+                "update_check" => config.update_check = read_bool(doc, id, key, true, mut errs)
+                "theme" => if !doc.is_null(id) { theme = read_name(doc, id, key, mut errs) }
+                "bars" => {
+                    has_bars = true
+                    for entry in entries(doc, id, key, mut errs) {
+                        let (name, bar) = entry
+                        config.bars.push(read_bar(doc, bar, name, mut errs))
+                    }
+                }
+                _ => errs.add(key, if from_v2(key) { "is from YASB 2, which this version cannot read" } else { "is not a setting" })
+            }
+        }
+    }
+    if !has_bars { config.bars.push(BarConfig { name: "yasb-bar" }) }
+    for bar in mut config.bars {
+        if bar.theme.is_empty() { bar.theme = theme.clone() }
+    }
+    config
+}
+
+/// The name of a theme, layout or widget: letters, digits, `_` and `-`, starting with a letter. A
+/// widget may have a namespace in front, such as `amnweb.clock`. Names become file names, so nothing
+/// else may pass.
+pub fn valid_name(s: str) -> bool {
+    let fresh = true
+    let dots: u64 = 0
+    for i in 0..s.len() {
+        let c = s.byte(i)
+        let letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+        if fresh {
+            if !letter { return false }
+            fresh = false
+        } else if c == '.' {
+            dots += 1
+            fresh = true
+        } else if !is_word(c) && c != '-' { return false }
+    }
+    !fresh && dots <= 1
+}
+
+priv fn read_name(doc: yaml.Doc, id: yaml.NodeId, path: str, mut errs: Issues) -> str {
+    let s = read_str(doc, id, path, "", mut errs)
+    if !s.is_empty() && !valid_name(s) {
+        errs.add(path, "'$s' is not a valid name")
+        return ""
+    }
+    s
+}
+
+priv fn read_length(doc: yaml.Doc, id: yaml.NodeId, path: str, mut errs: Issues) -> Length {
+    if doc.as_i64(id) is .Some(_) { return Length.Points { pt: read_int(doc, id, path, 0, 0, mut errs) } }
+    let s = doc.as_str(id) ?? ""
+    if s == "auto" { return Length.Auto }
+    if s.len() > 1 && s.ends_with("%") {
+        let n = (try std.num.parse_u64(s[0..s.len() - 1])).ok() ?? 101
+        if n <= 100 { return Length.Percent { of: n.to_i64() } }
+    }
+    errs.add(path, "must be a whole number, 'auto', or a percentage such as '100%'")
+    Length.Percent { of: 100 }
+}
+
+priv fn read_margin(doc: yaml.Doc, id: yaml.NodeId, path: str, mut errs: Issues) -> Margin {
+    let m = Margin {}
+    for item in entries(doc, id, path, mut errs) {
+        let (key, side) = item
+        let at = child_path(path, key)
+        match key {
+            "top" => m.top = read_int(doc, side, at, 0, -100000, mut errs)
+            "left" => m.left = read_int(doc, side, at, 0, -100000, mut errs)
+            "bottom" => m.bottom = read_int(doc, side, at, 0, -100000, mut errs)
+            "right" => m.right = read_int(doc, side, at, 0, -100000, mut errs)
+            _ => errs.add(at, "is not a side")
+        }
+    }
+    m
+}
+
+/// `type` and `duration` are checked but not used yet: bars open without an animation.
+priv fn check_animation(doc: yaml.Doc, id: yaml.NodeId, path: str, mut errs: Issues) {
+    for item in entries(doc, id, path, mut errs) {
+        let (key, value) = item
+        let at = child_path(path, key)
+        match key {
+            "type" => {
+                let s = doc.as_str(value) ?? ""
+                if s != "none" && s != "slide" && s != "fade" { errs.add(at, "must be none, slide or fade") }
+            }
+            "duration" => { let _ = read_int(doc, value, at, 200, 0, mut errs) }
+            _ => errs.add(at, "is not a setting")
+        }
+    }
+}
+
+priv fn read_widgets(doc: yaml.Doc, id: yaml.NodeId, path: str, mut out: Vec<Placed>, mut errs: Issues) {
+    for item in entries(doc, id, path, mut errs) {
+        let (key, list) = item
+        let at = child_path(path, key)
+        let slot: Slot = match key {
+            "left" | "top" => .Start
+            "center" => .Center
+            "right" | "bottom" => .End
+            _ => { errs.add(at, "is not a slot; use left, center or right"); continue }
+        }
+        if doc.is_null(list) { continue }
+        if !(doc.kind(list) is .Seq) {
+            errs.add(at, "must be a list of widgets")
+            continue
+        }
+        for i in 0..doc.child_count(list) {
+            let .Some(raw) = doc.at(list, i) else { break }
+            let name = read_name(doc, doc.resolve(raw) ?? raw, "$at[$i]", mut errs)
+            if !name.is_empty() { out.push(Placed { slot, widget: name }) }
+        }
+    }
+}
+
+priv fn read_bar(doc: yaml.Doc, id: yaml.NodeId, name: str, mut errs: Issues) -> BarConfig {
+    let bar = BarConfig { name: name.clone() }
+    let base = "bars.$name"
+    let align = "center"
+    for item in entries(doc, id, base, mut errs) {
+        let (key, value) = item
+        let at = child_path(base, key)
+        match key {
+            "enabled" => bar.enabled = read_bool(doc, value, at, true, mut errs)
+            "theme" => if !doc.is_null(value) { bar.theme = read_name(doc, value, at, mut errs) }
+            // Layouts were QML files. Every bar has left, center and right slots here
+            "layout" => {}
+            "screens" => {
+                bar.screens = []
+                for i in 0..doc.child_count(value) {
+                    if doc.at(value, i) is .Some(s) { bar.screens.push(read_str(doc, s, "$at[$i]", "", mut errs)) }
+                }
+                if !(doc.kind(value) is .Seq) { errs.add(at, "must be a list of screens") }
+            }
+            "edge" => match doc.as_str(value) ?? "" {
+                "top" => bar.edge = .Top
+                "bottom" => bar.edge = .Bottom
+                "left" => bar.edge = .Left
+                "right" => bar.edge = .Right
+                _ => errs.add(at, "must be top, bottom, left or right")
+            }
+            "align" => align = read_str(doc, value, at, align, mut errs)
+            "length" => bar.length = read_length(doc, value, at, mut errs)
+            "thickness" => bar.thickness = read_int(doc, value, at, 40, 0, mut errs)
+            "margin" => bar.margin = read_margin(doc, value, at, mut errs)
+            "reserve_space" => bar.reserve_space = read_bool(doc, value, at, false, mut errs)
+            "always_on_top" => bar.always_on_top = read_bool(doc, value, at, false, mut errs)
+            "hide_on_fullscreen" => bar.hide_on_fullscreen = read_bool(doc, value, at, false, mut errs)
+            "auto_hide" => match doc.as_str(value) ?? "" {
+                "never" => bar.auto_hide = .Never
+                "always" => bar.auto_hide = .Always
+                "maximized" => bar.auto_hide = .Maximized
+                _ => errs.add(at, "must be never, always or maximized")
+            }
+            "backdrop" => bar.backdrop = read_bool(doc, value, at, false, mut errs)
+            "animation" => check_animation(doc, value, at, mut errs)
+            "widgets" => read_widgets(doc, value, at, mut bar.widgets, mut errs)
+            _ => errs.add(at, "is not a setting")
+        }
+    }
+    let side = bar.edge.vertical()
+    match align {
+        "center" => bar.align = .Center
+        "left" if !side => bar.align = .Start
+        "right" if !side => bar.align = .End
+        "top" if side => bar.align = .Start
+        "bottom" if side => bar.align = .End
+        _ => errs.add("$base.align", if side { "must be top, center or bottom on this edge" } else { "must be left, center or right on this edge" })
+    }
+    bar
+}

@@ -1,0 +1,29 @@
+namespace yasb
+
+test "colours read like QML's" {
+    assert parse_paint("#ff8800") == .Some(Paint { rgb: 0xFF8800 })
+    assert parse_paint("#80FF8800") == .Some(Paint { rgb: 0xFF8800, alpha: 128 })
+    assert parse_paint("red") is .None
+    assert parse_paint("#GG0000") is .None
+}
+
+test "a theme file changes only what it sets" {
+    let t = Theme.standard(true, 0x0078D4)
+    let errs = Issues {}
+    apply_theme(mut t, "bar:\n  background: \"#112233\"\n  fontSize: 15\ncolors:\n  background: \"#000000\"\n", mut errs)
+    assert errs.none()
+    assert t.bar_background == Paint { rgb: 0x112233 }
+    assert t.background == Paint { rgb: 0 }
+    assert t.font_size == 15
+    assert t.font_family == "Segoe UI"
+    assert t.accent == Paint { rgb: 0x0078D4 }
+}
+
+test "theme mistakes name their setting" {
+    let t = Theme.standard(false, 0)
+    let errs = Issues {}
+    apply_theme(mut t, "bar:\n  size: 3\ncolors:\n  text: blue\n", mut errs)
+    assert errs.lines.len() == 2
+    assert errs.lines[0] == "bar.size: is not a theme setting"
+    assert errs.lines[1].starts_with("colors.text: must be a colour")
+}

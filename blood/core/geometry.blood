@@ -1,0 +1,82 @@
+/// Where a bar goes on its screen. Ports `src/core/bar/geometry.py`.
+namespace yasb
+
+@derive(Copy, Eq, Show)
+pub struct Rect {
+    pub x: i64 = 0
+    pub y: i64 = 0
+    pub w: i64 = 0
+    pub h: i64 = 0
+}
+
+@derive(Copy, Eq, Show)
+pub enum Edge { Top, Bottom, Left, Right }
+
+/// Where a bar shorter than its edge sits: `Start` is left or top, `End` is right or bottom.
+@derive(Copy, Eq, Show)
+pub enum Align { Start, Center, End }
+
+@derive(Copy, Eq, Show)
+pub enum Length {
+    Auto
+    Percent { of: i64 }
+    Points { pt: i64 }
+}
+
+@derive(Copy, Eq, Show)
+pub struct Margin {
+    pub top: i64 = 0
+    pub left: i64 = 0
+    pub bottom: i64 = 0
+    pub right: i64 = 0
+}
+
+pub fn Edge.vertical(e: Edge) -> bool { e is .Left | .Right }
+
+priv fn lesser(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+priv fn greater(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+
+/// The bar's length along its edge, never longer than the screen less its margins.
+pub fn bar_length(length: Length, edge: Edge, margin: Margin, screen: Rect, content: i64) -> i64 {
+    let whole = if edge.vertical() { screen.h } else { screen.w }
+    let taken = if edge.vertical() { margin.top + margin.bottom } else { margin.left + margin.right }
+    let wanted = match length {
+        .Auto => content
+        .Percent { of } => whole * of / 100
+        .Points { pt } => pt
+    }
+    greater(0, lesser(wanted, whole - taken))
+}
+
+priv fn aligned(start: i64, end: i64, length: i64, align: Align) -> i64 {
+    match align {
+        .Center => start + greater(0, (end - start - length) / 2)
+        .End => greater(end - length, start)
+        .Start => lesser(start, end - length)
+    }
+}
+
+pub fn bar_rect(edge: Edge, align: Align, thickness: i64, margin: Margin, screen: Rect, length: i64) -> Rect {
+    let right = screen.x + screen.w
+    let bottom = screen.y + screen.h
+    if edge.vertical() {
+        let y = aligned(screen.y + margin.top, bottom - margin.bottom, length, align)
+        let x = if edge is .Right { right - thickness - margin.right } else { screen.x + margin.left }
+        return Rect { x, y, w: thickness, h: length }
+    }
+    let x = aligned(screen.x + margin.left, right - margin.right, length, align)
+    let y = if edge is .Bottom { bottom - thickness - margin.bottom } else { screen.y + margin.top }
+    Rect { x, y, w: length, h: thickness }
+}
+
+/// The strip of screen a bar that reserves space takes from other windows: its thickness and both
+/// margins across the edge, along the whole edge.
+pub fn reserved_rect(edge: Edge, thickness: i64, margin: Margin, screen: Rect) -> Rect {
+    let deep = if edge.vertical() { thickness + margin.left + margin.right } else { thickness + margin.top + margin.bottom }
+    match edge {
+        .Top => Rect { h: deep, ..screen }
+        .Bottom => Rect { y: screen.y + screen.h - deep, h: deep, ..screen }
+        .Left => Rect { w: deep, ..screen }
+        .Right => Rect { x: screen.x + screen.w - deep, w: deep, ..screen }
+    }
+}

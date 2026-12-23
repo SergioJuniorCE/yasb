@@ -1,0 +1,47 @@
+/// Commands sent to a running bar, in the text the Python `yasbc` puts on the pipe.
+namespace yasb
+
+@derive(Copy, Eq, Show)
+pub enum Visibility { Show, Hide, Toggle }
+
+pub enum Command {
+    Stop
+    Reload
+    Bars { how: Visibility, screen: Option<str> }
+}
+
+/// `show-bar --screen DISPLAY1`, `reload`, `stop`. `None` for anything else.
+pub fn parse_command(line: str) -> Option<Command> {
+    let words: Vec<str> = line.trim().split(" ").filter { w => !w.is_empty() }
+    if words.is_empty() { return .None }
+    let how: Visibility = match std.text.ascii_lower_str(words[0]) {
+        "stop" => return if words.len() == 1 { .Some(.Stop) } else { .None }
+        "reload" => return if words.len() == 1 { .Some(.Reload) } else { .None }
+        "show-bar" => .Show
+        "hide-bar" => .Hide
+        "toggle-bar" => .Toggle
+        _ => return .None
+    }
+    if words.len() == 1 { return .Some(.Bars { how, screen: .None }) }
+    if words.len() < 3 || (words[1] != "--screen" && words[1] != "-s") { return .None }
+    // Monitor names can have spaces
+    .Some(.Bars { how, screen: .Some(std.text.join(words.slice(2, words.len()), " ")) })
+}
+
+/// Whether a bar on `screen` is one a command or a config's `screens` entry named `wanted` means:
+/// `DISPLAY1` and `\\.\DISPLAY1` are the same screen.
+pub fn same_screen(wanted: str, screen: str) -> bool {
+    bare_screen(wanted) == bare_screen(screen)
+}
+
+priv fn bare_screen(s: str) -> str {
+    std.text.ascii_lower_str(if s.starts_with("\\\\.\\") { s[4..s.len()].clone() } else { s.clone() })
+}
+
+/// Whether a bar's `screens` puts it on this screen: `*` for all, `primary`, or a name.
+pub fn on_screen(screens: Vec<str>, screen: str, primary: bool) -> bool {
+    for s in screens {
+        if s == "*" || (s == "primary" && primary) || same_screen(s, screen) { return true }
+    }
+    false
+}

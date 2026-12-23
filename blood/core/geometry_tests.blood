@@ -1,0 +1,34 @@
+namespace yasb
+
+priv const SCREEN: Rect = Rect { x: 100, y: 50, w: 1000, h: 800 }
+
+test "a full-width bar keeps its margins" {
+    let m = Margin { top: 6, left: 6, right: 6 }
+    let n = bar_length(.Percent { of: 100 }, .Top, m, SCREEN, 0)
+    assert n == 988
+    assert bar_rect(.Top, .Center, 40, m, SCREEN, n) == Rect { x: 106, y: 56, w: 988, h: 40 }
+}
+
+test "a short bar follows its alignment" {
+    let m = Margin {}
+    assert bar_rect(.Bottom, .Start, 40, m, SCREEN, 200) == Rect { x: 100, y: 810, w: 200, h: 40 }
+    assert bar_rect(.Bottom, .Center, 40, m, SCREEN, 200) == Rect { x: 500, y: 810, w: 200, h: 40 }
+    assert bar_rect(.Bottom, .End, 40, m, SCREEN, 200) == Rect { x: 900, y: 810, w: 200, h: 40 }
+}
+
+test "a side bar runs down its edge" {
+    let n = bar_length(.Percent { of: 50 }, .Right, Margin {}, SCREEN, 0)
+    assert n == 400
+    assert bar_rect(.Right, .End, 48, Margin {}, SCREEN, n) == Rect { x: 1052, y: 450, w: 48, h: 400 }
+}
+
+test "auto length is the content, up to the screen" {
+    assert bar_length(.Auto, .Top, Margin {}, SCREEN, 321) == 321
+    assert bar_length(.Auto, .Top, Margin {}, SCREEN, 5000) == 1000
+}
+
+test "reserved space covers the thickness and margins" {
+    let m = Margin { top: 6, bottom: 4 }
+    assert reserved_rect(.Top, 40, m, SCREEN) == Rect { x: 100, y: 50, w: 1000, h: 50 }
+    assert reserved_rect(.Bottom, 40, m, SCREEN) == Rect { x: 100, y: 800, w: 1000, h: 50 }
+}

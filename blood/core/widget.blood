@@ -1,0 +1,145 @@
+/// Widgets as data: which built-in a name means, and its settings. A user's `widgets/<Name>.yaml`
+/// changes a built-in's settings, or with `type: Cpu` makes another widget from one.
+namespace yasb
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin }
+
+pub fn kind_of(name: str) -> Option<Kind> {
+    match std.text.ascii_lower_str(name) {
+        "clock" => .Some(.Clock)
+        "cpu" => .Some(.Cpu)
+        "memory" => .Some(.Memory)
+        "battery" => .Some(.Battery)
+        "disk" => .Some(.Disk)
+        "activewindow" => .Some(.ActiveWindow)
+        "networktraffic" => .Some(.NetworkTraffic)
+        "language" => .Some(.Language)
+        "bin" => .Some(.Bin)
+        _ => .None
+    }
+}
+
+/// The settings every widget shares. Defaults are those of the QML widgets.
+pub struct Settings {
+    pub kind: Kind
+    pub label: str = ""
+    pub alternate: str = ""
+    pub icon: str = ""
+    /// Milliseconds between readings
+    pub interval: i64 = 1000
+    /// Text or icon colour in place of the theme's
+    pub color: Option<Paint> = Option.None
+    /// Characters; 0 for no limit
+    pub max_length: i64 = 0
+    pub ellipsis: str = "..."
+    /// Disk: the drive's letter
+    pub drive: str = "C"
+    /// NetworkTraffic: bits or bytes
+    pub bits: bool = true
+    pub low: i64 = 25
+    pub critical: i64 = 10
+}
+
+pub fn Settings.standard(kind: Kind) -> Settings {
+    match kind {
+        .Clock => Settings { kind, label: "HH:mm", alternate: "ddd d MMM yyyy  HH:mm" }
+        .Cpu => Settings {
+            kind, icon: "\u{eea1}", interval: 2000
+            label: "{info[percent][total]:.0f}%"
+            alternate: "CPU: {info[percent][total]}% | cores: {info[cores][logical]}"
+        }
+        .Memory => Settings {
+            kind, icon: "\u{eea0}", interval: 5000
+            label: "{virtual_mem_percent:.0f}%"
+            alternate: "{virtual_mem_free}/{virtual_mem_total}"
+        }
+        .Battery => Settings {
+            kind, interval: 5000
+            label: "{percent}%"
+            alternate: "{percent}% | remaining: {time_remaining}"
+        }
+        .Disk => Settings { kind, icon: "\u{eda2}", interval: 2000, label: "{percent:.0f}%", alternate: "{used}/{total}" }
+        .ActiveWindow => Settings {
+            kind, interval: 250, max_length: 32
+            label: "{win[title]}"
+            alternate: "[class_name='{win[class_name]}' exe='{win[process][name]}' hwnd={win[hwnd]}]"
+        }
+        .NetworkTraffic => Settings {
+            kind, icon: "\u{eda3}"
+            label: "↓ {download_speed}  ↑ {upload_speed}"
+            alternate: "↓ {session_downloaded}  ↑ {session_uploaded}"
+        }
+        .Language => Settings {
+            kind, icon: "\u{e765}"
+            label: "{lang[language_code]}-{lang[country_code]}"
+            alternate: "{lang[full_name]}"
+        }
+        .Bin => Settings { kind, icon: "\u{e74d}", interval: 5000, label: "", alternate: "{count} ({size})" }
+    }
+}
+
+/// The settings of the widget called `name`, with its file's changes. `None` when neither the name nor
+/// the file's `type` is a built-in widget; `errs` then says so.
+pub fn read_widget(name: str, source: Option<str>, mut errs: Issues) -> Option<Settings> {
+    let file = "widgets/$name.yaml"
+    let .Some(text) = source else {
+        return match kind_of(name) {
+            .Some(k) => .Some(Settings.standard(k))
+            .None => { errs.add(name, "is not a built-in widget, and there is no $file"); .None }
+        }
+    }
+    let doc = try { yaml.parse(text)? } catch {
+        yaml.Error { line, msg, .. } => { errs.add("$file line $line", msg); return .None }
+    }
+    let base = kind_of(name)
+    let items: Vec<(str, yaml.NodeId)> = match doc.root_id() {
+        .Some(root) => entries(doc, root, file, mut errs)
+        .None => []
+    }
+    for item in items {
+        if item.0 == "type" { base = kind_of(doc.as_str(item.1) ?? "") }
+    }
+    let .Some(kind) = base else {
+        errs.add(file, "needs a type that is a built-in widget, such as type: Clock")
+        return .None
+    }
+    let s = Settings.standard(kind)
+    for item in items {
+        let (key, id) = item
+        let at = "$file $key"
+        match key {
+            "type" => {}
+            "label" | "format" => s.label = read_text(doc, id, at, mut errs)
+            "alternateLabel" | "alternateFormat" => s.alternate = read_text(doc, id, at, mut errs)
+            "icon" => s.icon = read_text(doc, id, at, mut errs)
+            "updateInterval" => s.interval = read_int(doc, id, at, s.interval, 100, mut errs)
+            "maxLength" => s.max_length = read_int(doc, id, at, s.max_length, 0, mut errs)
+            "ellipsis" => s.ellipsis = read_text(doc, id, at, mut errs)
+            "color" => match parse_paint(doc.as_str(id) ?? "") {
+                .Some(p) => s.color = .Some(p)
+                .None => errs.add(at, "must be a colour such as \"#RRGGBB\"")
+            }
+            "drive" => {
+                let d = read_str(doc, id, at, "C", mut errs)
+                let c = if d.is_empty() { 0 } else { std.text.ascii_upper_str(d).byte(0) }
+                if d.len() == 1 && c >= 'A' && c <= 'Z' { s.drive = std.text.ascii_upper_str(d) }
+                else { errs.add(at, "must be a drive letter, such as C") }
+            }
+            "speedUnit" => match doc.as_str(id) ?? "" {
+                "bits" => s.bits = true
+                "bytes" => s.bits = false
+                _ => errs.add(at, "must be bits or bytes")
+            }
+            "lowThreshold" => s.low = read_int(doc, id, at, s.low, 0, mut errs)
+            "criticalThreshold" => s.critical = read_int(doc, id, at, s.critical, 0, mut errs)
+            _ => errs.add(at, "is not a widget setting")
+        }
+    }
+    .Some(move s)
+}
+
+/// Text that may be empty, unlike a name.
+priv fn read_text(doc: yaml.Doc, id: yaml.NodeId, path: str, mut errs: Issues) -> str {
+    if doc.is_null(id) { "" } else { read_str(doc, id, path, "", mut errs) }
+}

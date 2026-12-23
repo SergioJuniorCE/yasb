@@ -1,0 +1,148 @@
+/// Colours and fonts, ported from `Yasb/Themes/Theme.qml`. A theme file is YAML that sets only what
+/// it changes: `colors: {accent: "#FF8800"}`, `bar: {fontSize: 14}`.
+namespace yasb
+
+@derive(Copy, Eq, Show)
+pub struct Paint {
+    pub rgb: u32
+    /// 0 to 255
+    pub alpha: u32 = 255
+}
+
+pub struct Theme {
+    pub dark: bool
+    pub text: Paint
+    pub text_secondary: Paint
+    pub background: Paint
+    pub border: Paint
+    pub hover: Paint
+    pub pressed: Paint
+    pub accent: Paint
+    pub success: Paint
+    pub warning: Paint
+    pub critical: Paint
+    pub bar_background: Paint
+    pub bar_border: Paint
+    pub font_family: str = "Segoe UI"
+    pub font_size: i64 = 13
+    pub icon_family: str = "Segoe Fluent Icons"
+    pub icon_size: i64 = 16
+    pub padding: i64 = 12
+    pub spacing: i64 = 12
+    pub radius: i64 = 0
+    pub border_width: i64 = 0
+}
+
+/// The built-in theme. `accent` is Windows' own accent colour.
+pub fn Theme.standard(dark: bool, accent: u32) -> Theme {
+    if dark {
+        Theme {
+            dark
+            text: Paint { rgb: 0xFFFFFF }
+            text_secondary: Paint { rgb: 0xFFFFFF, alpha: 197 }
+            background: Paint { rgb: 0x202020 }
+            border: Paint { rgb: 0x3A3A3A }
+            hover: Paint { rgb: 0xFFFFFF, alpha: 15 }
+            pressed: Paint { rgb: 0xFFFFFF, alpha: 10 }
+            accent: Paint { rgb: accent }
+            success: Paint { rgb: 0x6CCB5F }
+            warning: Paint { rgb: 0xFCE100 }
+            critical: Paint { rgb: 0xFF6464 }
+            bar_background: Paint { rgb: 0x202020, alpha: 217 }
+            bar_border: Paint { rgb: 0x3A3A3A }
+        }
+    } else {
+        Theme {
+            dark
+            text: Paint { rgb: 0x000000, alpha: 228 }
+            text_secondary: Paint { rgb: 0x000000, alpha: 158 }
+            background: Paint { rgb: 0xF3F3F3 }
+            border: Paint { rgb: 0xD9D9D9 }
+            hover: Paint { rgb: 0x000000, alpha: 9 }
+            pressed: Paint { rgb: 0x000000, alpha: 6 }
+            accent: Paint { rgb: accent }
+            success: Paint { rgb: 0x0F7B0F }
+            warning: Paint { rgb: 0x9D5D00 }
+            critical: Paint { rgb: 0xC42B1C }
+            bar_background: Paint { rgb: 0xF3F3F3, alpha: 217 }
+            bar_border: Paint { rgb: 0xD9D9D9 }
+        }
+    }
+}
+
+/// `#RRGGBB`, or `#AARRGGBB` with the alpha first, as in QML.
+pub fn parse_paint(s: str) -> Option<Paint> {
+    if (s.len() != 7 && s.len() != 9) || s.byte(0) != '#' { return .None }
+    let n: u64 = 0
+    for i in 1..s.len() {
+        let c = s.byte(i)
+        let d: u8 = if c >= '0' && c <= '9' { c - '0' }
+            else if c >= 'a' && c <= 'f' { c - 'a' + 10 }
+            else if c >= 'A' && c <= 'F' { c - 'A' + 10 }
+            else { return .None }
+        n = n * 16 + d.to_u64()
+    }
+    let alpha: u64 = if s.len() == 9 { n >> 24 } else { 255 }
+    .Some(Paint { rgb: (n & 0xFFFFFF).to_u32(), alpha: alpha.to_u32() })
+}
+
+priv fn read_paint(doc: yaml.Doc, id: yaml.NodeId, path: str, old: Paint, mut errs: Issues) -> Paint {
+    let s = doc.as_str(id) ?? ""
+    match parse_paint(s) {
+        .Some(p) => p
+        .None => { errs.add(path, "must be a colour such as \"#RRGGBB\" or \"#AARRGGBB\""); old }
+    }
+}
+
+/// `t` with a theme file's changes over it.
+pub fn apply_theme(mut t: Theme, source: str, mut errs: Issues) {
+    let doc = try { yaml.parse(source)? } catch {
+        yaml.Error { line, msg, .. } => { errs.add("line $line", msg); return }
+    }
+    let .Some(root) = doc.root_id() else { return }
+    for group in entries(doc, root, "theme", mut errs) {
+        let (name, node) = group
+        if name != "colors" && name != "bar" {
+            errs.add(name, "is not a theme section; use colors or bar")
+            continue
+        }
+        for item in entries(doc, node, name, mut errs) {
+            let (key, id) = item
+            let path = child_path(name, key)
+            match path {
+                "colors.text" => t.text = read_paint(doc, id, path, t.text, mut errs)
+                "colors.textSecondary" => t.text_secondary = read_paint(doc, id, path, t.text_secondary, mut errs)
+                "colors.background" => {
+                    t.background = read_paint(doc, id, path, t.background, mut errs)
+                    // The bar follows the background, unless it sets its own
+                    t.bar_background = Paint { alpha: 217, ..t.background }
+                }
+                "colors.border" => {
+                    t.border = read_paint(doc, id, path, t.border, mut errs)
+                    t.bar_border = t.border
+                }
+                "colors.hover" => t.hover = read_paint(doc, id, path, t.hover, mut errs)
+                "colors.pressed" => t.pressed = read_paint(doc, id, path, t.pressed, mut errs)
+                "colors.accent" => t.accent = read_paint(doc, id, path, t.accent, mut errs)
+                "colors.success" => t.success = read_paint(doc, id, path, t.success, mut errs)
+                "colors.warning" => t.warning = read_paint(doc, id, path, t.warning, mut errs)
+                "colors.critical" => t.critical = read_paint(doc, id, path, t.critical, mut errs)
+                "bar.background" | "bar.border" => {}
+                "bar.fontFamily" => t.font_family = read_str(doc, id, path, t.font_family, mut errs)
+                "bar.fontSize" => t.font_size = read_int(doc, id, path, t.font_size, 1, mut errs)
+                "bar.iconFamily" => t.icon_family = read_str(doc, id, path, t.icon_family, mut errs)
+                "bar.iconSize" => t.icon_size = read_int(doc, id, path, t.icon_size, 1, mut errs)
+                "bar.padding" => t.padding = read_int(doc, id, path, t.padding, 0, mut errs)
+                "bar.spacing" => t.spacing = read_int(doc, id, path, t.spacing, 0, mut errs)
+                "bar.radius" => t.radius = read_int(doc, id, path, t.radius, 0, mut errs)
+                "bar.borderWidth" => t.border_width = read_int(doc, id, path, t.border_width, 0, mut errs)
+                _ => errs.add(path, "is not a theme setting")
+            }
+        }
+    }
+    // Last, so they win over colors.background and colors.border wherever they stand in the file
+    if field(doc, root, "bar") is .Some(bar) {
+        if field(doc, bar, "background") is .Some(id) { t.bar_background = read_paint(doc, id, "bar.background", t.bar_background, mut errs) }
+        if field(doc, bar, "border") is .Some(id) { t.bar_border = read_paint(doc, id, "bar.border", t.bar_border, mut errs) }
+    }
+}

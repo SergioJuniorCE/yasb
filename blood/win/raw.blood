@@ -1,0 +1,110 @@
+/// The Win32 functions YASB calls. Structs cross as `[u64]` or `[u16]` buffers read by offset, with
+/// their layout beside each use, so nothing depends on how a compiler lays them out.
+namespace yasb.win
+
+/// A pointer or handle that may be null. The shape matches `std`'s declarations of the same functions,
+/// which one Windows build may hold beside these.
+@derive(Copy)
+@repr(transparent)
+pub struct Handle { priv addr: u64 }
+
+pub fn handle(addr: u64) -> Option<Handle> { if addr == 0 { .None } else { .Some(Handle { addr }) } }
+pub fn address(h: Option<Handle>) -> u64 { match h { .Some(x) => x.addr, .None => 0 } }
+
+pub shareable extern service Raw {
+    @target(os = "windows")
+    fn system_times(mut idle: u64, mut kernel: u64, mut user: u64) -> i32 = "GetSystemTimes";
+    @target(os = "windows")
+    fn memory_status(@ptr mut out: [u64]) -> i32 = "GlobalMemoryStatusEx";
+    @target(os = "windows")
+    fn power_status(@ptr mut out: [u64]) -> i32 = "GetSystemPowerStatus";
+    @target(os = "windows")
+    fn disk_free(@ptr path: [u16], mut mine: u64, mut total: u64, mut free: u64) -> i32 = "GetDiskFreeSpaceExW";
+    @target(os = "windows")
+    fn local_time(@ptr mut out: [u64]) = "GetLocalTime";
+    @target(os = "windows")
+    fn processors(group: u16) -> u32 = "GetActiveProcessorCount";
+    @target(os = "windows")
+    fn foreground() -> u64 = "GetForegroundWindow";
+    @target(os = "windows")
+    fn window_text(hwnd: u64, @ptr mut out: [u16], cap: i32) -> i32 = "GetWindowTextW";
+    @target(os = "windows")
+    fn class_name(hwnd: u64, @ptr mut out: [u16], cap: i32) -> i32 = "GetClassNameW";
+    @target(os = "windows")
+    fn window_thread(hwnd: u64, mut pid: u32) -> u32 = "GetWindowThreadProcessId";
+    @target(os = "windows")
+    fn open_process(access: u32, inherit: i32, pid: u32) -> u64 = "OpenProcess";
+    @target(os = "windows")
+    fn process_path(process: u64, flags: u32, @ptr mut out: [u16], mut len: u32) -> i32 = "QueryFullProcessImageNameW";
+    @target(os = "windows")
+    fn keyboard_layout(thread: u32) -> u64 = "GetKeyboardLayout";
+    @target(os = "windows")
+    fn locale_name(lcid: u32, @ptr mut out: [u16], cap: i32, flags: u32) -> i32 = "LCIDToLocaleName";
+    @target(os = "windows")
+    fn locale_info(@ptr name: [u16], what: u32, @ptr mut out: [u16], cap: i32) -> i32 = "GetLocaleInfoEx";
+    @target(os = "windows")
+    fn recycle_bin(root: u64, @ptr mut out: [u64]) -> i32 = "SHQueryRecycleBinW";
+    @target(os = "windows")
+    fn best_interface(ip: u32, mut index: u32) -> u32 = "GetBestInterface";
+    @target(os = "windows")
+    fn interface_row(@ptr mut row: [u64]) -> u32 = "GetIfEntry2";
+    @target(os = "windows")
+    fn reg_value(key: u64, @ptr path: [u16], @ptr name: [u16], flags: u32, kind: u64, mut out: u32, mut size: u32) -> i32 = "RegGetValueW";
+
+    @target(os = "windows")
+    fn display_device(device: u64, index: u32, @ptr mut out: [u64], flags: u32) -> i32 = "EnumDisplayDevicesW";
+    @target(os = "windows")
+    fn display_settings(@ptr device: [u16], mode: u32, @ptr mut out: [u64], flags: u32) -> i32 = "EnumDisplaySettingsExW";
+    /// `POINT` by value travels as one 64-bit word: x low, y high
+    @target(os = "windows")
+    fn monitor_at(point: u64, flags: u32) -> u64 = "MonitorFromPoint";
+    @target(os = "windows")
+    fn monitor_of(hwnd: u64, flags: u32) -> u64 = "MonitorFromWindow";
+    @target(os = "windows")
+    fn monitor_dpi(monitor: u64, kind: i32, mut x: u32, mut y: u32) -> i32 = "GetDpiForMonitor";
+    @target(os = "windows")
+    fn find_window(parent: u64, after: u64, @ptr class: [u16], @ptr title: [u16]) -> u64 = "FindWindowExW";
+    @target(os = "windows")
+    fn window_rect(hwnd: u64, @ptr mut out: [u64]) -> i32 = "GetWindowRect";
+    @target(os = "windows")
+    fn set_window_pos(hwnd: u64, after: i64, x: i32, y: i32, w: i32, h: i32, flags: u32) -> i32 = "SetWindowPos";
+    @target(os = "windows")
+    fn top_window(parent: u64) -> u64 = "GetTopWindow";
+    @target(os = "windows")
+    fn next_window(hwnd: u64, how: u32) -> u64 = "GetWindow";
+    @target(os = "windows")
+    fn is_zoomed(hwnd: u64) -> i32 = "IsZoomed";
+    @target(os = "windows")
+    fn is_visible(hwnd: u64) -> i32 = "IsWindowVisible";
+    @target(os = "windows")
+    fn dwm_get(hwnd: u64, what: u32, mut out: u32, size: u32) -> i32 = "DwmGetWindowAttribute";
+    @target(os = "windows")
+    fn dwm_set(hwnd: u64, what: u32, mut value: u32, size: u32) -> i32 = "DwmSetWindowAttribute";
+    @target(os = "windows")
+    fn cursor(@ptr mut out: [u64]) -> i32 = "GetCursorPos";
+    @target(os = "windows")
+    fn app_bar(message: u32, @ptr mut data: [u64]) -> u64 = "SHAppBarMessage";
+    @target(os = "windows")
+    fn process_id() -> u32 = "GetCurrentProcessId";
+
+    @target(os = "windows")
+    fn create_pipe(@ptr name: [u16], open: u32, mode: u32, most: u32, out_size: u32, in_size: u32, timeout: u32, security: Option<Handle>) -> u64 = "CreateNamedPipeW";
+    @target(os = "windows")
+    fn connect_pipe(pipe: u64, overlapped: Option<Handle>) -> i32 = "ConnectNamedPipe";
+    @target(os = "windows")
+    fn disconnect_pipe(pipe: u64) -> i32 = "DisconnectNamedPipe";
+    @target(os = "windows")
+    fn call_pipe(@ptr name: [u16], @ptr message: [u8], size: u32, @ptr mut reply: [u8], cap: u32, mut got: u32, timeout: u32) -> i32 = "CallNamedPipeW";
+    @target(os = "windows")
+    fn read_file(file: Option<Handle>, @ptr mut out: [u8], cap: u32, mut got: u32, overlapped: Option<Handle>) -> i32 = "ReadFile";
+    @target(os = "windows")
+    fn write_file(file: Option<Handle>, @ptr data: [u8], size: u32, mut sent: u32, overlapped: Option<Handle>) -> i32 = "WriteFile";
+    @target(os = "windows")
+    fn close(handle: u64) -> i32 = "CloseHandle";
+    @target(os = "windows")
+    fn last_error() -> u32 = "GetLastError";
+    @target(os = "windows")
+    fn create_mutex(security: u64, owned: i32, @ptr name: [u16]) -> u64 = "CreateMutexW";
+    @target(os = "windows")
+    fn message_box(owner: u64, @ptr text: [u16], @ptr title: [u16], flags: u32) -> i32 = "MessageBoxW";
+}

@@ -1,0 +1,71 @@
+/// The user's folder: `config.yaml`, `themes/`, `widgets/` and the log.
+namespace yasb.home
+
+pub const FIRST_CONFIG: str = """
+    # YASB's configuration
+
+    update_check: false
+    bars:
+      yasb-bar:
+        screens: ["*"]
+        edge: top
+        thickness: 40
+        reserve_space: true
+        always_on_top: true
+        hide_on_fullscreen: true
+        widgets:
+          left:
+            - ActiveWindow
+          center:
+            - Clock
+          right:
+            - NetworkTraffic
+            - Cpu
+            - Memory
+            - Disk
+            - Battery
+            - Language
+
+    """
+
+/// `$YASB_CONFIG_HOME`, or `.config/yasb` in the user's profile.
+pub fn config_home() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("YASB_CONFIG_HOME") is .Some(d) { if !d.is_empty() { return d.clone() } }
+    let home = std.sys.Env.var("USERPROFILE") ?? (std.sys.Env.var("HOME") ?? ".")
+    "$home/.config/yasb"
+}
+
+/// A file's text; `None` when it is not there or can't be read.
+pub fn read_file(path: str) -> Option<str> needs { std.sys.Fs } {
+    try { .Some(std.sys.Fs.read_text(path)?) } catch {
+        std.sys.IoError { .. } => .None
+        std.Malformed { .. } => .None
+    }
+}
+
+/// Makes the folder and a first `config.yaml`, unless there is one.
+pub fn prepare(home: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(home)?
+    let path = "$home/config.yaml"
+    if !std.sys.Fs.exists(path)? { std.sys.write_text(path, FIRST_CONFIG)? }
+}
+
+/// `yasb.log`, started afresh each run and kept short.
+pub struct Log {
+    pub path: str
+    priv text: str = ""
+}
+
+pub fn Log.at(path: str) -> Log { Log { path: path.clone() } }
+
+pub fn Log.say(mut log: Log, line: str) needs { std.sys.Fs } {
+    if log.text.len() > 200000 { log.text = "" }
+    log.text.push(line)
+    log.text.push("\n")
+    // A log that can't be written must not stop the bar
+    let _ = try std.sys.write_text(log.path, log.text)
+}
+
+pub fn Log.all(mut log: Log, errs: yasb.Issues) needs { std.sys.Fs } {
+    if !errs.none() { log.say(std.text.join(errs.lines, "\n")) }
+}

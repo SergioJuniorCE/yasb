@@ -1,0 +1,14 @@
+namespace yasb.win
+
+test "fields inside a struct Windows filled in" {
+    let v: Vec<u64> = [0xFFFF_FFFE_0000_0005, 0x0000_0043_0042_0041]
+    assert word32(v, 0) == 5
+    assert signed32(v, 4) == -2
+    assert text_at(v, 8, 4) == "ABC"
+    assert text_at(v, 8, 2) == "AB"
+}
+
+test "negative coordinates pack into 32 bits" {
+    assert low32(-1) == 0xFFFF_FFFF
+    assert low32(1920) == 1920
+}

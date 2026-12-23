@@ -1,0 +1,6 @@
+.blood/
+/out/
+*.exe
+/bin/
+/smoke/
+!package.lock

@@ -1,0 +1,7 @@
+/// Everything about YASB that needs no operating system: config, geometry, label templates, clock
+/// formats, themes and command parsing.
+Package {
+    name: "yasb.core"
+    caps: []
+    deps: [Dep { name: "yaml", source: .Blood }]
+}

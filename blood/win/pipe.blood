@@ -1,0 +1,83 @@
+/// The named pipe that carries `yasbc`'s commands: the name, messages and replies of the Python
+/// version. The bar looks at it from its own loop, so it needs no thread.
+namespace yasb.win
+
+pub const PIPE_NAME: str = "\\\\.\\pipe\\yasb_pipe_cli"
+
+priv const INVALID: u64 = 0xFFFF_FFFF_FFFF_FFFF
+priv const ERROR_BROKEN_PIPE: u32 = 109
+priv const ERROR_PIPE_CONNECTED: u32 = 535
+/// How many looks a client gets to read its reply before we hang up.
+priv const PATIENCE: u64 = 50
+
+pub struct Server {
+    priv pipe: u64 = 0
+    priv connected: bool = false
+    priv waited: u64 = 0
+    /// Read and answered; acted on once the client has hung up, so it never loses the reply
+    priv pending: Option<yasb.Command> = Option.None
+    priv answered: bool = false
+}
+
+pub fn Server.open() -> Server needs { Raw } {
+    if !(std.os.target() is .Windows) { return Server {} }
+    // Duplex, and only the first pipe of this name; whole messages, never waiting, from this PC only
+    let pipe = Raw.create_pipe(wide(PIPE_NAME), 0x0008_0003, 0x0000_000F, 1, 4096, 4096, 0, .None)
+    Server { pipe: if pipe == INVALID { 0 } else { pipe } }
+}
+
+pub fn Server.is_open(s: Server) -> bool { s.pipe != 0 }
+
+priv fn Server.hang_up(mut s: Server) -> Option<yasb.Command> needs { Raw } {
+    if std.os.target() is .Windows { let _ = Raw.disconnect_pipe(s.pipe) }
+    s.connected = false
+    s.answered = false
+    s.waited = 0
+    std.mem.replace(mut s.pending, .None)
+}
+
+/// Looks once, without waiting, and returns a command that is ready to run.
+pub fn Server.look(mut s: Server) -> Option<yasb.Command> needs { Raw } {
+    if !(std.os.target() is .Windows) || s.pipe == 0 { return .None }
+    if !s.connected {
+        let ok = Raw.connect_pipe(s.pipe, .None)
+        let error = Raw.last_error()
+        // Without waiting, 0 and ERROR_PIPE_CONNECTED is a client; anything else is nobody yet
+        if ok != 0 || error != ERROR_PIPE_CONNECTED {
+            // A client that came and went leaves the pipe closing
+            if ok == 0 && error == 232 { let _ = Raw.disconnect_pipe(s.pipe) }
+            return .None
+        }
+        s.connected = true
+    }
+    let buf: Vec<u8> = [0u8 for _ in 0..4096u64]
+    let got: u32 = 0
+    let ok = Raw.read_file(handle(s.pipe), mut buf, 4096, mut got, .None)
+    let error = Raw.last_error()
+    if ok == 0 && error == ERROR_BROKEN_PIPE { return s.hang_up() }
+    if ok != 0 && got > 0 && !s.answered {
+        let line = (try std.text.from_utf8_slice(buf[0..got.to_u64()])).ok() ?? ""
+        s.pending = yasb.parse_command(line)
+        let reply = if s.pending is .Some(_) { "ACK" } else { "CLI Unknown Command" }
+        let sent: u32 = 0
+        let _ = Raw.write_file(handle(s.pipe), std.bytes.of_str(reply), reply.len().to_u32(), mut sent, .None)
+        s.answered = true
+    }
+    s.waited += 1
+    if s.waited > PATIENCE { return s.hang_up() }
+    .None
+}
+
+pub fn Server.close(mut s: Server) needs { Raw } {
+    if std.os.target() is .Windows && s.pipe != 0 { let _ = Raw.close(s.pipe) }
+    s.pipe = 0
+}
+
+/// Sends one command to the bar. `None` when no bar answers within two seconds.
+pub fn send(command: str) -> Option<str> needs { Raw } {
+    if !(std.os.target() is .Windows) { return .None }
+    let reply: Vec<u8> = [0u8 for _ in 0..256u64]
+    let got: u32 = 0
+    if Raw.call_pipe(wide(PIPE_NAME), std.bytes.of_str(command), command.len().to_u32(), mut reply, 256, mut got, 2000) == 0 { return .None }
+    (try std.text.from_utf8_slice(reply[0..got.to_u64()])).ok()
+}

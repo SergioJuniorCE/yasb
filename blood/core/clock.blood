@@ -1,0 +1,120 @@
+/// Clock formats: the Qt date and time codes YASB's clock takes, such as `ddd d MMM yyyy  HH:mm`.
+namespace yasb
+
+@derive(Copy, Eq, Show)
+pub struct Moment {
+    pub year: u64
+    pub month: u64
+    pub day: u64
+    /// 0 is Monday
+    pub weekday: u64
+    pub hour: u64 = 0
+    pub minute: u64 = 0
+    pub second: u64 = 0
+}
+
+priv const DAYS: [str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+priv const MONTHS: [str; 12] = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
+
+priv fn push_two(mut out: str, n: u64) {
+    if n < 10 { out.push("0") }
+    out.push_u64(n)
+}
+
+priv fn push_number(mut out: str, n: u64, wide: bool) {
+    if wide { push_two(mut out, n) } else { out.push_u64(n) }
+}
+
+/// How many of the byte at `i` follow each other, up to `most`.
+priv fn run_of(s: str, i: u64, most: u64) -> u64 {
+    let n: u64 = 1
+    while n < most && i + n < s.len() && s.byte(i + n) == s.byte(i) { n += 1 }
+    n
+}
+
+/// Whether the format has an AM/PM code outside quotes, which makes `h` a 12-hour clock.
+priv fn has_meridiem(format: str) -> bool {
+    let quoted = false
+    for i in 0..format.len() {
+        let c = format.byte(i)
+        if c == '\'' { quoted = !quoted } else if !quoted && (c == 'a' || c == 'A') { return true }
+    }
+    false
+}
+
+pub fn format_moment(t: Moment, format: str) -> str {
+    let out = ""
+    let twelve = has_meridiem(format)
+    let i: u64 = 0
+    while i < format.len() {
+        let c = format.byte(i)
+        if c == '\'' {
+            // 'quoted text', with '' for a quote
+            if i + 1 < format.len() && format.byte(i + 1) == '\'' {
+                out.push("'")
+                i += 2
+                continue
+            }
+            i += 1
+            while i < format.len() {
+                let end = (try format.find_from("'", i)).ok() ?? format.len()
+                out.push(format[i..end])
+                i = end + 1
+                if i >= format.len() || format.byte(i) != '\'' { break }
+                out.push("'")
+                i += 1
+            }
+            continue
+        }
+        let most: u64 = match c {
+            'd' | 'M' | 'y' => 4
+            'H' | 'h' | 'm' | 's' => 2
+            _ => 1
+        }
+        let n = run_of(format, i, most)
+        let step = n
+        match c {
+            'd' => {
+                if n == 4 { out.push(DAYS[t.weekday % 7]) }
+                else if n == 3 { out.push(DAYS[t.weekday % 7][0..3]) }
+                else { push_number(mut out, t.day, n == 2) }
+            }
+            'M' => {
+                let name = (t.month + 11) % 12
+                if n == 4 { out.push(MONTHS[name]) }
+                else if n == 3 { out.push(MONTHS[name][0..3]) }
+                else { push_number(mut out, t.month, n == 2) }
+            }
+            'y' => {
+                if n == 4 { out.push_u64(t.year) }
+                else if n >= 2 { push_two(mut out, t.year % 100); step = 2 }
+                else { out.push("y") }
+            }
+            'H' => push_number(mut out, t.hour, n == 2)
+            'h' => {
+                let h = if !twelve { t.hour } else if t.hour % 12 == 0 { 12 } else { t.hour % 12 }
+                push_number(mut out, h, n == 2)
+            }
+            'm' => push_number(mut out, t.minute, n == 2)
+            's' => push_number(mut out, t.second, n == 2)
+            'a' | 'A' => {
+                let pair = i + 1 < format.len() && (format.byte(i + 1) == 'p' || format.byte(i + 1) == 'P')
+                let upper = c == 'A'
+                out.push(if t.hour < 12 { if upper { "AM" } else { "am" } } else { if upper { "PM" } else { "pm" } })
+                step = if pair { 2 } else { 1 }
+            }
+            _ => {
+                // Whole characters, so text that is not ASCII stays intact
+                let next = i + 1
+                while next < format.len() && !format.is_char_boundary(next) { next += 1 }
+                out.push(format[i..next])
+                step = next - i
+            }
+        }
+        i += step
+    }
+    out
+}

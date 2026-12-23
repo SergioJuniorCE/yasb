@@ -1,0 +1,89 @@
+namespace yasb
+
+test "a full config" {
+    let errs = Issues {}
+    let c = parse_config("""
+        update_check: false
+        theme: yasb
+        bars:
+          main:
+            layout: floating
+            screens: ["*"]
+            edge: bottom
+            align: left
+            length: 80%
+            thickness: 36
+            margin: {bottom: 6, left: 6}
+            reserve_space: true
+            auto_hide: maximized
+            animation: {type: slide, duration: 200}
+            widgets:
+              left: [Clock]
+              right:
+                - Cpu
+                - amnweb.memory
+          second:
+            theme: other
+            length: auto
+        """, mut errs)
+    assert errs.none()
+    assert !c.update_check && c.bars.len() == 2
+    let b = c.bars[0]
+    assert b.name == "main" && b.theme == "yasb"
+    assert b.edge == .Bottom && b.align == .Start
+    assert b.length == .Percent { of: 80 }
+    assert b.thickness == 36 && b.margin == Margin { bottom: 6, left: 6 }
+    assert b.reserve_space && b.auto_hide == .Maximized
+    assert b.widgets.len() == 3
+    assert b.widgets[2].slot == .End && b.widgets[2].widget == "amnweb.memory"
+    assert c.bars[1].theme == "other" && c.bars[1].length == .Auto
+}
+
+test "an empty config has one default bar" {
+    let errs = Issues {}
+    let c = parse_config("", mut errs)
+    assert errs.none()
+    assert c.bars.len() == 1 && c.bars[0].name == "yasb-bar" && c.bars[0].thickness == 40
+}
+
+test "mistakes are all reported, with where they are" {
+    let errs = Issues {}
+    let _ = parse_config("""
+        colour: red
+        widgets: {}
+        bars:
+          b:
+            edge: middle
+            thickness: -1
+            length: 150%
+            margn: {}
+            align: top
+            widgets: {middle: [Clock], left: ["../evil"]}
+        """, mut errs)
+    let all = std.text.join(errs.lines, "\n")
+    assert all.contains("colour: is not a setting")
+    assert all.contains("widgets: is from YASB 2")
+    assert all.contains("bars.b.edge: must be top, bottom, left or right")
+    assert all.contains("bars.b.thickness: must be from 0")
+    assert all.contains("bars.b.length: must be")
+    assert all.contains("bars.b.margn: is not a setting")
+    assert all.contains("bars.b.align: must be left, center or right")
+    assert all.contains("bars.b.widgets.middle: is not a slot")
+    assert all.contains("'../evil' is not a valid name")
+}
+
+test "broken YAML says which line" {
+    let errs = Issues {}
+    let _ = parse_config("bars:\n  a: [1, 2\n", mut errs)
+    assert errs.lines.len() == 1 && errs.lines[0].starts_with("line ")
+}
+
+test "names can never leave their folder" {
+    assert valid_name("Clock") && valid_name("amnweb.clock-2")
+    assert !valid_name("") && !valid_name("..") && !valid_name("a/b") && !valid_name("a.") && !valid_name("a.b.c") && !valid_name("C:x")
+}
+
+test "environment variables expand in any case" {
+    let look = expand_env("a $$env:USER_X/$$Env:NONE b $$envy", { k => if k == "USER_X" { "me" } else { "" } })
+    assert look == "a me/ b $$envy"
+}

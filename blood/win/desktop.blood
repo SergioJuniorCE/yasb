@@ -1,0 +1,184 @@
+/// Monitors, and where the bars' windows sit among the others.
+namespace yasb.win
+
+@derive(Eq)
+pub struct Screen {
+    /// `\\.\DISPLAY1`
+    pub name: str
+    pub primary: bool
+    /// In physical pixels
+    pub area: yasb.Rect
+    pub scale: f64
+}
+
+priv const ATTACHED: u32 = 1
+priv const PRIMARY: u32 = 4
+
+/// The monitors in use, in Windows' order.
+pub fn screens() -> Vec<Screen> needs { Raw } {
+    let out: Vec<Screen> = []
+    if !(std.os.target() is .Windows) { return out }
+    let i: u32 = 0
+    loop {
+        // DISPLAY_DEVICEW is 840 bytes: its size, the name at 4 and the state at 324
+        let device = words(105)
+        device[0] = 840
+        if Raw.display_device(0, i, mut device, 0) == 0 { break }
+        i += 1
+        let state = word32(device, 324)
+        if (state & ATTACHED) == 0 { continue }
+        let name = text_at(device, 4, 32)
+        // DEVMODEW is 220 bytes: its size at 68, the position at 76 and the resolution at 172
+        let mode = words(28)
+        mode[8] = 220u64 << 32
+        if Raw.display_settings(wide(name), 0xFFFF_FFFF, mut mode, 0) == 0 { continue }
+        let area = yasb.Rect { x: signed32(mode, 76), y: signed32(mode, 80), w: signed32(mode, 172), h: signed32(mode, 176) }
+        if area.w <= 0 || area.h <= 0 { continue }
+        out.push(Screen { name: move name, primary: (state & PRIMARY) != 0, area, scale: scale_at(area) })
+    }
+    out
+}
+
+priv fn low32(n: i64) -> u64 { if n < 0 { (n + 0x1_0000_0000).to_u64() } else { n.to_u64() } }
+
+/// The monitor under the middle of `area`; 0 for none.
+priv fn monitor_in(area: yasb.Rect) -> u64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 0 }
+    Raw.monitor_at((low32(area.y + area.h / 2) << 32) | low32(area.x + area.w / 2), 0)
+}
+
+priv fn scale_at(area: yasb.Rect) -> f64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 1.0 }
+    let x: u32 = 96
+    let y: u32 = 96
+    if Raw.monitor_dpi(monitor_in(area), 0, mut x, mut y) != 0 || x < 48 { return 1.0 }
+    x.to_f64() / 96.0
+}
+
+/// This process's window with this title; 0 until it is open.
+pub fn own_window(title: str) -> u64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 0 }
+    let class = wide("BloodUiWindowClass")
+    let name = wide(title)
+    let hwnd: u64 = 0
+    loop {
+        hwnd = Raw.find_window(0, hwnd, class, name)
+        if hwnd == 0 { break 0 }
+        let pid: u32 = 0
+        let _ = Raw.window_thread(hwnd, mut pid)
+        if pid == Raw.process_id() { break hwnd }
+    }
+}
+
+pub fn rect_of(hwnd: u64) -> yasb.Rect needs { Raw } {
+    if !(std.os.target() is .Windows) { return yasb.Rect {} }
+    let r = words(2)
+    if Raw.window_rect(hwnd, mut r) == 0 { return yasb.Rect {} }
+    let x = signed32(r, 0)
+    let y = signed32(r, 4)
+    yasb.Rect { x, y, w: signed32(r, 8) - x, h: signed32(r, 12) - y }
+}
+
+priv const SWP_NOACTIVATE: u32 = 0x10
+
+/// Moves a bar into place. Twice when it changes monitors, since Windows rescales it on the way.
+pub fn place(hwnd: u64, area: yasb.Rect, on_top: bool) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    // HWND_TOPMOST or HWND_NOTOPMOST
+    let after: i64 = if on_top { -1 } else { -2 }
+    for _ in 0..2u64 {
+        let _ = Raw.set_window_pos(hwnd, after, area.x.to_i32(), area.y.to_i32(), area.w.to_i32(), area.h.to_i32(), SWP_NOACTIVATE)
+        if rect_of(hwnd) == area { return }
+    }
+}
+
+/// Acrylic behind the bar, on Windows 11 22H2 and later, or nothing. The window opens with a backdrop
+/// of its own, so off has to be said too. Older versions refuse both and stay as they are.
+pub fn set_backdrop(hwnd: u64, on: bool) needs { Raw } {
+    // DWMWA_SYSTEMBACKDROP_TYPE: DWMSBT_TRANSIENTWINDOW or DWMSBT_NONE
+    if std.os.target() is .Windows {
+        let kind: u32 = if on { 3 } else { 1 }
+        let _ = Raw.dwm_set(hwnd, 38, mut kind, 4)
+    }
+}
+
+/// What the other windows on a bar's monitor are doing.
+@derive(Copy, Eq, Show)
+pub struct Crowd {
+    pub fullscreen: bool = false
+    pub maximized: bool = false
+}
+
+priv fn cloaked(hwnd: u64) -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) { return false }
+    let out: u32 = 0
+    // DWMWA_CLOAKED: on another virtual desktop, or a suspended app
+    Raw.dwm_get(hwnd, 14, mut out, 4) == 0 && out != 0
+}
+
+/// Classes that cover a whole screen without being a full-screen app.
+priv fn is_shell(class: str) -> bool {
+    match class {
+        "Progman" | "WorkerW" | "XamlWindow" | "Shell_TrayWnd" | "XamlExplorerHostIslandWindow" | "CEF-OSC-WIDGET" | "CEFCLIENT" => true
+        _ => false
+    }
+}
+
+pub fn crowd_on(area: yasb.Rect) -> Crowd needs { Raw } {
+    let out = Crowd {}
+    if !(std.os.target() is .Windows) { return out }
+    let monitor = monitor_in(area)
+    let front = Raw.foreground()
+    if front != 0 && rect_of(front) == area {
+        let pid: u32 = 0
+        let _ = Raw.window_thread(front, mut pid)
+        out.fullscreen = pid != Raw.process_id() && !is_shell(class_of(front))
+    }
+    let hwnd = Raw.top_window(0)
+    // The limit is for a list that changes while we walk it
+    for _ in 0..2000u64 {
+        if hwnd == 0 { break }
+        if Raw.is_zoomed(hwnd) != 0 && Raw.is_visible(hwnd) != 0 && Raw.monitor_of(hwnd, 0) == monitor && !cloaked(hwnd) {
+            out.maximized = true
+            break
+        }
+        // GW_HWNDNEXT
+        hwnd = Raw.next_window(hwnd, 2)
+    }
+    out
+}
+
+/// Where the mouse is, in physical pixels.
+pub fn mouse() -> (i64, i64) needs { Raw } {
+    if !(std.os.target() is .Windows) { return (0, 0) }
+    let p = words(1)
+    // Fails while the screen is locked
+    if Raw.cursor(mut p) == 0 { return (-100000, -100000) }
+    (signed32(p, 0), signed32(p, 4))
+}
+
+/// Asks Windows to keep other windows off `area`, at `edge` of the screen. The bar's window must be
+/// registered once, and released before the program ends.
+pub fn reserve(hwnd: u64, edge: yasb.Edge, area: yasb.Rect, first: bool) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    let side: u64 = match edge { .Left => 0, .Top => 1, .Right => 2, .Bottom => 3 }
+    // APPBARDATA is 48 bytes: its size, the window, the message and edge, the rectangle, and a value
+    let data = words(6)
+    data[0] = 48
+    data[1] = hwnd
+    data[2] = side << 32
+    data[3] = low32(area.x) | (low32(area.y) << 32)
+    data[4] = low32(area.x + area.w) | (low32(area.y + area.h) << 32)
+    // ABM_NEW, then ABM_SETPOS
+    if first { let _ = Raw.app_bar(0, mut data) }
+    let _ = Raw.app_bar(3, mut data)
+}
+
+pub fn release(hwnd: u64) needs { Raw } {
+    if !(std.os.target() is .Windows) { return }
+    let data = words(6)
+    data[0] = 48
+    data[1] = hwnd
+    // ABM_REMOVE
+    let _ = Raw.app_bar(1, mut data)
+}

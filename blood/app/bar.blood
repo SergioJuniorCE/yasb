@@ -1,0 +1,220 @@
+/// The bars on screen and what they remember. Everything here runs between two turns of the window
+/// loop, on its thread.
+namespace yasb.app
+
+pub struct Bar {
+    /// New for every reload, so an old window never takes a new bar's place
+    pub id: u64
+    pub title: str
+    pub config: yasb.BarConfig
+    pub theme: yasb.Theme
+    pub screen: yasb.win.Screen
+    /// In physical pixels
+    pub area: yasb.Rect
+    pub widgets: Vec<Item>
+    pub presence: yasb.Presence = yasb.Presence.new()
+    /// 0 until the window is open
+    pub hwnd: u64 = 0
+    pub fonts: (u8, u8)
+}
+
+pub struct Item {
+    pub slot: yasb.Slot
+    pub widget: yasb.Widget
+    pub face: yasb.Face = yasb.Face { shown: false }
+}
+
+pub struct State {
+    pub home: str
+    pub bars: Vec<Bar> = []
+    pub log: yasb.home.Log
+    pub next_id: u64 = 1
+    /// The files the bars were made from, to notice a change
+    pub source: str = ""
+    pub screens: Vec<yasb.win.Screen> = []
+    pub quit: bool = false
+}
+
+/// Everything outside the program that shapes the bars, as one text: the files, and Windows' colours.
+priv fn sources(home: str, config: yasb.Config) -> str needs { std.sys.Fs, yasb.win.Raw } {
+    let out = yasb.home.read_file("$home/config.yaml") ?? ""
+    out.push("\u{0}${yasb.win.dark_mode()} ${yasb.win.accent()}")
+    for bar in config.bars {
+        out.push("\u{0}")
+        out.push(theme_file(home, bar.theme) ?? "")
+        for w in bar.widgets {
+            out.push("\u{0}")
+            out.push(yasb.home.read_file("$home/widgets/${w.widget}.yaml") ?? "")
+        }
+    }
+    out
+}
+
+priv fn theme_file(home: str, name: str) -> Option<str> needs { std.sys.Fs } {
+    if name.is_empty() { .None } else { yasb.home.read_file("$home/themes/$name.yaml") }
+}
+
+priv fn read_config(home: str, mut errs: yasb.Issues) -> yasb.Config needs { std.sys.Fs, std.sys.Env } {
+    match yasb.home.read_file("$home/config.yaml") {
+        .Some(text) => yasb.parse_config(yasb.expand_env(text, { name => std.sys.Env.var(name) ?? "" }), mut errs)
+        .None => { errs.add("$home/config.yaml", "could not be read"); yasb.Config {} }
+    }
+}
+
+/// Whether the config, a theme, a widget or the monitors changed since the bars were made.
+pub fn State.stale(s: State) -> bool needs { std.sys.Fs, std.sys.Env, yasb.win.Raw } {
+    let errs = yasb.Issues {}
+    let config = read_config(s.home, mut errs)
+    sources(s.home, config) != s.source || yasb.win.screens() != s.screens
+}
+
+priv fn physical(n: i64, scale: f64) -> i64 {
+    let x = n.to_f64() * scale
+    if x < 0.0 { 0 - (0.5 - x).to_i64() } else { (x + 0.5).to_i64() }
+}
+
+/// Where the bar goes. The config is in points, so its margins and thickness scale with the monitor.
+pub fn bar_area(c: yasb.BarConfig, screen: yasb.win.Screen, content: i64) -> yasb.Rect {
+    let k = screen.scale
+    let margin = yasb.Margin {
+        top: physical(c.margin.top, k), left: physical(c.margin.left, k)
+        bottom: physical(c.margin.bottom, k), right: physical(c.margin.right, k)
+    }
+    let length: yasb.Length = match c.length {
+        .Points { pt } => .Points { pt: physical(pt, k) }
+        _ => c.length
+    }
+    let n = yasb.bar_length(length, c.edge, margin, screen.area, physical(content, k))
+    yasb.bar_rect(c.edge, c.align, physical(c.thickness, k), margin, screen.area, n)
+}
+
+priv fn read_theme(home: str, name: str, mut errs: yasb.Issues) -> yasb.Theme needs { std.sys.Fs, yasb.win.Raw } {
+    let theme = yasb.Theme.standard(yasb.win.dark_mode(), yasb.win.accent())
+    if name.is_empty() { return theme }
+    match theme_file(home, name) {
+        .Some(text) => yasb.apply_theme(mut theme, text, mut errs)
+        .None => errs.add("themes/$name.yaml", "not found, using the built-in theme")
+    }
+    theme
+}
+
+/// Reads the files and makes the bars again. With mistakes in `config.yaml` the bars stay as they
+/// are and the mistakes come back; a mistake in a theme or widget is only logged.
+pub fn State.load(mut s: State) -> yasb.Issues needs { std.sys.Fs, std.sys.Env, yasb.win.Raw } {
+    let errs = yasb.Issues {}
+    let config = read_config(s.home, mut errs)
+    // Also after a mistake, so it is reported once and not at every look
+    s.source = sources(s.home, config)
+    s.screens = yasb.win.screens()
+    if !errs.none() {
+        s.log.all(errs)
+        return errs
+    }
+    for bar in s.bars { if bar.config.reserve_space && bar.hwnd != 0 { yasb.win.release(bar.hwnd) } }
+    s.bars = []
+    let notes = yasb.Issues {}
+    for c in config.bars {
+        if !c.enabled { continue }
+        for screen in s.screens {
+            if !yasb.on_screen(c.screens, screen.name, screen.primary) { continue }
+            let widgets: Vec<Item> = []
+            for w in c.widgets {
+                let file = yasb.home.read_file("${s.home}/widgets/${w.widget}.yaml")
+                if yasb.read_widget(w.widget, file, mut notes) is .Some(settings) {
+                    widgets.push(Item { slot: w.slot, widget: yasb.Widget.new(w.widget, settings.clone()) })
+                }
+            }
+            let id = s.next_id
+            s.next_id += 1
+            s.bars.push(Bar {
+                id, title: "YasbBar $id", fonts: (0, 0), config: c.clone(), theme: read_theme(s.home, c.theme, mut notes)
+                screen: screen.clone(), area: bar_area(c, screen, 400), widgets: move widgets
+            })
+        }
+    }
+    s.log.all(notes)
+    s.log.say("Opened ${s.bars.len()} bar(s) on ${s.screens.len()} screen(s)")
+    errs
+}
+
+/// Measures the widgets that are due. True when anything on a bar looks different.
+pub fn State.measure(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
+    let changed = false
+    for bar in mut s.bars {
+        for item in mut bar.widgets {
+            if now_ms < item.widget.due_ms { continue }
+            yasb.win.measure(mut item.widget, now_ms)
+            // A clock turns over with the second, not up to a second late
+            let every = if item.widget.settings.kind is .Clock { 200 } else { item.widget.settings.interval.to_u64() }
+            item.widget.due_ms = now_ms + every
+            let face = item.widget.face()
+            if face != item.face {
+                item.face = move face
+                changed = true
+            }
+        }
+    }
+    changed
+}
+
+/// Puts windows in place, keeps them there, and shows or hides them. True when one has to change.
+pub fn State.arrange(mut s: State, passed_ms: u64) -> bool needs { std.sys.Fs, yasb.win.Raw } {
+    let changed = false
+    let (mouse_x, mouse_y) = yasb.win.mouse()
+    for bar in mut s.bars {
+        if bar.hwnd == 0 {
+            bar.hwnd = yasb.win.own_window(bar.title)
+            if bar.hwnd == 0 { continue }
+            yasb.win.set_backdrop(bar.hwnd, bar.config.backdrop)
+            if bar.config.reserve_space {
+                let k = bar.screen.scale
+                let m = bar.config.margin
+                let margin = yasb.Margin { top: physical(m.top, k), left: physical(m.left, k), bottom: physical(m.bottom, k), right: physical(m.right, k) }
+                yasb.win.reserve(bar.hwnd, bar.config.edge, yasb.reserved_rect(bar.config.edge, physical(bar.config.thickness, k), margin, bar.screen.area), true)
+            }
+            yasb.win.place(bar.hwnd, bar.area, bar.config.always_on_top)
+            s.log.say("${bar.config.name} is on ${bar.screen.name} at ${yasb.win.rect_of(bar.hwnd)}")
+        } else if yasb.win.rect_of(bar.hwnd) != bar.area {
+            yasb.win.place(bar.hwnd, bar.area, bar.config.always_on_top)
+        }
+        let crowd = yasb.win.crowd_on(bar.screen.area)
+        let was = bar.presence.shown
+        let presence = bar.presence
+        presence.update(bar.config, bar.area, bar.screen.area, yasb.Around { fullscreen: crowd.fullscreen, maximized: crowd.maximized, mouse_x, mouse_y }, passed_ms)
+        bar.presence = presence
+        if presence.shown != was { changed = true }
+    }
+    changed
+}
+
+/// Runs a command from `yasbc`.
+pub fn State.obey(mut s: State, move command: yasb.Command) needs { std.sys.Fs, std.sys.Env, yasb.win.Raw } {
+    match move command {
+        .Stop => {
+            s.log.say("Stopping, from the command line")
+            s.quit = true
+        }
+        .Reload => { let _ = s.load() }
+        .Bars { how, screen } => {
+            for bar in mut s.bars {
+                let meant = match screen { .Some(name) => yasb.same_screen(name, bar.screen.name), .None => true }
+                if meant { bar.presence.ask(how) }
+            }
+        }
+    }
+}
+
+/// A click on a widget swaps its label for the other one.
+pub fn State.click(mut s: State, id: u64, index: u64) {
+    for bar in mut s.bars {
+        if bar.id == id && index < bar.widgets.len() {
+            bar.widgets[index].widget.alternate = !bar.widgets[index].widget.alternate
+            bar.widgets[index].face = bar.widgets[index].widget.face()
+        }
+    }
+}
+
+/// Gives back the space bars took from other windows.
+pub fn State.close(mut s: State) needs { yasb.win.Raw } {
+    for bar in s.bars { if bar.config.reserve_space && bar.hwnd != 0 { yasb.win.release(bar.hwnd) } }
+}

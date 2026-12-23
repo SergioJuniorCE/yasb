@@ -1,0 +1,53 @@
+namespace yasb
+
+priv const BAR: Rect = Rect { x: 6, y: 6, w: 988, h: 40 }
+priv const WHOLE: Rect = Rect { w: 1000, h: 800 }
+
+priv fn config(how: AutoHide) -> BarConfig {
+    BarConfig { name: "b", auto_hide: how, always_on_top: true, hide_on_fullscreen: true }
+}
+
+test "a bar that hides itself waits, and comes back from the edge" {
+    let c = config(.Always)
+    let p = Presence {}
+    let away = Around { mouse_x: 500, mouse_y: 400 }
+    p.update(c, BAR, WHOLE, away, 100)
+    assert p.shown
+    p.update(c, BAR, WHOLE, away, 300)
+    assert !p.shown
+    // Where the bar was is not enough, the edge itself is
+    p.update(c, BAR, WHOLE, Around { mouse_x: 500, mouse_y: 20 }, 100)
+    assert !p.shown
+    p.update(c, BAR, WHOLE, Around { mouse_x: 500, mouse_y: 0 }, 100)
+    assert p.shown
+    p.update(c, BAR, WHOLE, Around { mouse_x: 500, mouse_y: 20 }, 1000)
+    assert p.shown
+}
+
+test "maximized windows hide only a bar that reserves no space" {
+    let c = config(.Maximized)
+    let p = Presence {}
+    let around = Around { maximized: true, mouse_x: 500, mouse_y: 400 }
+    p.update(c, BAR, WHOLE, around, 1000)
+    assert !p.shown
+    p.update(c, BAR, WHOLE, Around { maximized: false, ..around }, 100)
+    assert p.shown
+    c.reserve_space = true
+    p.update(c, BAR, WHOLE, around, 1000)
+    assert p.shown
+}
+
+test "full screen and the user's choice win" {
+    let c = config(.Never)
+    let p = Presence {}
+    p.update(c, BAR, WHOLE, Around { fullscreen: true }, 100)
+    assert !p.shown
+    p.update(c, BAR, WHOLE, Around {}, 100)
+    assert p.shown
+    p.ask(.Toggle)
+    p.update(c, BAR, WHOLE, Around {}, 100)
+    assert !p.shown
+    p.ask(.Show)
+    p.update(c, BAR, WHOLE, Around {}, 100)
+    assert p.shown
+}

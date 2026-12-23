@@ -1,0 +1,106 @@
+/// The program: one instance, one loop over every bar.
+namespace yasb.app
+
+priv const TICK_MS: u64 = 100
+/// How often to look at the config files and the monitors.
+priv const LOOK_MS: u64 = 1000
+/// Between an icon and its text, and at a widget's ends.
+priv const ITEM_EXTRA: f32 = 14.0
+
+/// Registers the bars' fonts, one slot for each family, and falls back to Windows 10's icon font.
+priv fn set_fonts(mut r: ui.app.Runner<u64, Msg>, mut s: State, mut families: Vec<str>) needs { ui.WindowHost } {
+    for bar in mut s.bars {
+        if bar.fonts.0 != 0 || !r.is_open(bar.id) { continue }
+        bar.fonts = (font_slot(mut r, mut families, bar.theme.font_family, 4), font_slot(mut r, mut families, bar.theme.icon_family, 4))
+        r.invalidate(bar.id)
+    }
+}
+
+priv fn font_slot(mut r: ui.app.Runner<u64, Msg>, mut families: Vec<str>, family: str, weight: u8) -> u8 needs { ui.WindowHost } {
+    for i in 0..families.len() { if families[i] == family { return ui.FACE_USER + i.to_u8() } }
+    if families.len() >= 200 { return ui.FACE_REGULAR }
+    let slot = ui.FACE_USER + families.len().to_u8()
+    families.push(family.clone())
+    r.font(slot, family)
+    slot
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, yasb.win.Raw } {
+        if !yasb.win.only_instance() {
+            std.sys.Stdio.eprintln("Another instance of YASB is already running.")
+            return 1
+        }
+        let home = yasb.home.config_home()
+        try { yasb.home.prepare(home)? } catch {
+            std.sys.IoError { path, .. } => {
+                yasb.win.alert("YASB", "Can't write $path")
+                return 1
+            }
+        }
+        let s = State { home: home.clone(), log: yasb.home.Log.at("$home/yasb.log") }
+        let errs = s.load()
+        if !errs.none() {
+            yasb.win.alert("YASB could not start", "config.yaml has mistakes:\n\n${std.text.join(errs.lines, "\n")}")
+            return 1
+        }
+        run(mut s)
+    }
+}
+
+priv fn run(mut s: State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let r = ui.app.Runner.open<u64, Msg>()
+    defer r.close()
+    // A reload closes every window before the new ones open
+    r.set_quit_policy(.Explicit)
+    let pipe = yasb.win.Server.open()
+    if !pipe.is_open() { s.log.say("The command pipe could not open, so yasbc can't reach this bar") }
+    let families: Vec<str> = []
+    let ticked: u64 = 0
+    let looked: u64 = 0
+    while r.next(mut s, shell, draw, update) {
+        let now = std.sys.Clock.now() / 1_000_000
+        if ticked != 0 && now < ticked + TICK_MS { continue }
+        let passed = if ticked == 0 { 0 } else { now - ticked }
+        ticked = now
+        set_fonts(mut r, mut s, mut families)
+        if pipe.look() is .Some(command) { s.obey(command.clone()) }
+        if s.quit { r.request_quit() }
+        if now >= looked + LOOK_MS {
+            if looked != 0 && s.stale() {
+                s.log.say("Reloading, the config or the monitors changed")
+                let errs = s.load()
+                if !errs.none() { yasb.win.alert("YASB kept its old config", std.text.join(errs.lines, "\n")) }
+            }
+            looked = now
+        }
+        let looks = s.measure(now)
+        fit(mut r, mut s)
+        if s.arrange(passed) || looks { r.invalidate_all() }
+    }
+    s.close()
+    pipe.close()
+    0
+}
+
+/// Sizes the bars whose length is `auto` to their widgets.
+priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: State) needs { ui.WindowHost } {
+    for i in 0..s.bars.len() {
+        if !(s.bars[i].config.length is .Auto) { continue }
+        let total = s.bars[i].theme.padding.to_f32() * 2.0
+        let _ = r.with_window(s.bars[i].id) { mut sh => total += widgets_length(s.bars[i], sh) }
+        s.bars[i].area = bar_area(s.bars[i].config, s.bars[i].screen, (total + 0.5).to_i64())
+    }
+}
+
+/// How long a bar's widgets are together, in points.
+priv fn widgets_length(bar: Bar, sh: ui.Window) -> f32 needs { ui.WindowHost } {
+    let total: f32 = 0.0
+    for item in bar.widgets {
+        if !item.face.shown { continue }
+        total += ITEM_EXTRA + bar.theme.spacing.to_f32()
+        total += sh.measure_text(item.face.text, bar.theme.font_size.to_f32(), bar.fonts.0, "")
+        if !item.face.icon.is_empty() { total += bar.theme.icon_size.to_f32() }
+    }
+    total
+}

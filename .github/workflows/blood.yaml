@@ -1,0 +1,79 @@
+name: Blood
+
+on:
+  push:
+    branches: [blood-rewrite]
+    paths: ['blood/**', '.github/workflows/blood.yaml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BLOOD: 0.0.19
+  BLOOD_SHA256: 1ed9c1a22f26a5de04901a0cd2ac4e5dc86fc74dc1151231d30cc01f88a1b9c8
+  LLVM: 21.1.8
+
+jobs:
+  emit:
+    name: Check, test, emit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: blood } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Blood
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/blood.tgz" "https://github.com/anomalyco/blood/releases/download/v$BLOOD/blood-$BLOOD-linux-x86_64.tar.gz"
+          echo "$BLOOD_SHA256  $RUNNER_TEMP/blood.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/blood" && tar -xzf "$RUNNER_TEMP/blood.tgz" -C "$RUNNER_TEMP/blood"
+          dirname "$(find "$RUNNER_TEMP/blood" -type f -name blood | head -1)" >> "$GITHUB_PATH"
+      - name: Install LLVM 21
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
+          sudo bash "$RUNNER_TEMP/llvm.sh" 21
+      - run: blood check
+      - run: blood test yasb yasb.win yasb.home yasb.cli
+      - run: |
+          blood build --emit-ir yasb.app.main --target x86_64-pc-windows-msvc -o out/yasb
+          blood build --emit-ir yasb.cli.main --target x86_64-pc-windows-msvc -o out/yasbc
+      - uses: actions/upload-artifact@v4
+        with: { name: ir, path: blood/out, retention-days: 1 }
+
+  windows:
+    name: Link and run on Windows
+    needs: emit
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults: { run: { shell: pwsh, working-directory: blood } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: ir, path: blood/out }
+      - uses: actions/cache@v4
+        with: { path: 'C:\llvm', key: 'llvm-${{ env.LLVM }}-win64' }
+      - name: Install LLVM
+        run: |
+          if (-not (Test-Path C:\llvm\bin\clang.exe)) {
+            New-Item -ItemType Directory -Force C:\llvm | Out-Null
+            $name = "clang+llvm-$env:LLVM-x86_64-pc-windows-msvc.tar.xz"
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\llvm.tar.xz" "https://github.com/llvm/llvm-project/releases/download/llvmorg-$env:LLVM/$name"
+            if ($LASTEXITCODE) { throw 'LLVM download failed' }
+            tar.exe -xf "$env:RUNNER_TEMP\llvm.tar.xz" --strip-components=1 -C C:\llvm
+            if ($LASTEXITCODE) { throw 'LLVM did not unpack' }
+          }
+      - name: Link
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $env:PATH = "C:\llvm\bin;$env:PATH"
+          ./windows/link.ps1 -Ir out/yasb -Out bin/yasb.exe -Subsystem WINDOWS
+          ./windows/link.ps1 -Ir out/yasbc -Out bin/yasbc.exe
+      - uses: actions/upload-artifact@v4
+        with: { name: yasb-windows-x64, path: blood/bin }
+      - name: Run it
+        run: ./windows/smoke.ps1 -Bin bin -Out smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: smoke, path: blood/smoke }

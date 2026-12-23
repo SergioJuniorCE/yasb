@@ -1,0 +1,21 @@
+namespace yasb
+
+priv const EVENING: Moment = Moment { year: 2026, month: 12, day: 3, weekday: 3, hour: 21, minute: 5, second: 9 }
+
+test "the clock's default formats" {
+    assert format_moment(EVENING, "HH:mm") == "21:05"
+    assert format_moment(EVENING, "ddd d MMM yyyy  HH:mm") == "Thu 3 Dec 2026  21:05"
+}
+
+test "twelve hours only with an AM/PM code" {
+    assert format_moment(EVENING, "h:mm AP") == "9:05 PM"
+    assert format_moment(EVENING, "hh:mm ap") == "09:05 pm"
+    assert format_moment(EVENING, "h:mm") == "21:05"
+    assert format_moment(Moment { hour: 0, ..EVENING }, "h AP") == "12 AM"
+}
+
+test "names, padding and quoted text" {
+    assert format_moment(EVENING, "dddd dd MMMM yy ss") == "Thursday 03 December 26 09"
+    assert format_moment(EVENING, "'at' H 'o''clock'") == "at 21 o'clock"
+    assert format_moment(EVENING, "HH 'h' · mm") == "21 h · 05"
+}

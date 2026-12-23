@@ -1,0 +1,21 @@
+namespace yasb.home
+
+test "a first run writes a config that is valid" {
+    provide { std.sys.MemFs } {
+        prepare("home/.config/yasb")?
+        let text = read_file("home/.config/yasb/config.yaml") ?? ""
+        let errs = yasb.Issues {}
+        let c = yasb.parse_config(text, mut errs)
+        assert errs.none()
+        assert c.bars.len() == 1 && c.bars[0].widgets.len() == 8
+    }
+}
+
+test "a config that is there is never replaced" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("h")?
+        std.sys.write_text("h/config.yaml", "bars: {}\n")?
+        prepare("h")?
+        assert read_file("h/config.yaml") == .Some("bars: {}\n")
+    }
+}

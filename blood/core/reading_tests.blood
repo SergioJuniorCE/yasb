@@ -1,0 +1,74 @@
+namespace yasb
+
+priv fn widget(kind: Kind) -> Widget { Widget.new("w", Settings.standard(kind)) }
+
+test "CPU use is measured between two readings" {
+    let w = widget(.Cpu)
+    w.take(.Cpu { busy: 100, whole: 1000, cores: 8 })
+    assert w.face().text == "10%"
+    w.take(.Cpu { busy: 600, whole: 2000, cores: 8 })
+    assert w.face().text == "50%"
+    w.alternate = true
+    assert w.face().text == "CPU: 50% | cores: 8"
+}
+
+test "memory and disk" {
+    let w = widget(.Memory)
+    w.take(.Memory { total: 17179869184, free: 4294967296 })
+    assert w.face().text == "75%"
+    w.alternate = true
+    assert w.face().text == "4.0 GB/16.0 GB"
+    let d = widget(.Disk)
+    d.take(.Disk { total: 100, free: 5 })
+    assert d.face().text == "95%" && d.face().tone == .Critical
+}
+
+test "a battery changes colour as it empties, and hides without one" {
+    let w = widget(.Battery)
+    assert !w.face().shown
+    w.take(.Battery { percent: 9, plugged: false, charging: false, seconds: .Some(4000) })
+    assert w.face().tone == .Critical && w.face().text == "9%" && w.face().icon == "\u{e850}"
+    w.alternate = true
+    assert w.face().text == "9% | remaining: 1h 6m"
+    w.take(.Battery { percent: 100, plugged: true, charging: false, seconds: .None })
+    assert w.face().tone == .Success && w.face().text == "100% | remaining: unlimited"
+}
+
+test "network speed, totals, and a change of interface" {
+    let w = widget(.NetworkTraffic)
+    w.take(.Net { luid: 1, received: 1000, sent: 0, at_ms: 1000 })
+    assert w.face().text == "↓ 0 bps  ↑ 0 bps"
+    w.take(.Net { luid: 1, received: 251000, sent: 125, at_ms: 3000 })
+    assert w.face().text == "↓ 1.0 Mbps  ↑ 500 bps"
+    w.take(.Net { luid: 2, received: 9, sent: 9, at_ms: 4000 })
+    assert w.face().text == "↓ 0 bps  ↑ 0 bps"
+    w.alternate = true
+    assert w.face().text == "↓ 244.1 KB  ↑ 125 B"
+}
+
+test "a counter that went backwards is not a huge speed" {
+    let w = widget(.NetworkTraffic)
+    w.take(.Net { luid: 1, received: 5000, sent: 5000, at_ms: 1000 })
+    w.take(.Net { luid: 1, received: 10, sent: 10, at_ms: 2000 })
+    assert w.face().text == "↓ 0 bps  ↑ 0 bps"
+}
+
+test "window titles are cut, and braces in them stay" {
+    let w = widget(.ActiveWindow)
+    w.take(.Window { title: "{percent} is a very long window title indeed", class: "C", exe: "a.exe", hwnd: 5 })
+    assert w.face().text == "{percent} is a very long window ..."
+    w.take(.Window { title: "", class: "", exe: "", hwnd: 0 })
+    assert !w.face().shown
+}
+
+test "languages with a script in the middle" {
+    let w = widget(.Language)
+    w.take(.Language { tag: "sr-Latn-RS", name: "Serbian (Latin, Serbia)" })
+    assert w.face().text == "sr-RS"
+}
+
+test "an icon is enough to show a widget" {
+    let w = widget(.Bin)
+    w.take(.Bin { count: 0, bytes: 0 })
+    assert w.face().shown && w.face().text == ""
+}

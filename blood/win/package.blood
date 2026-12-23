@@ -1,0 +1,21 @@
+/// Windows, as YASB needs it: `Machine` for readings, `Desktop` for windows and monitors, `Pipe` for
+/// commands. All of it is Win32 called from Blood; there is no C here.
+Package {
+    name: "yasb.win"
+    caps: []
+    deps: [Dep { name: "yasb.core" }]
+    ffi: Ffi {
+        symbols: [
+            "GetSystemTimes", "GlobalMemoryStatusEx", "GetSystemPowerStatus", "GetDiskFreeSpaceExW", "GetLocalTime",
+            "GetActiveProcessorCount", "GetForegroundWindow", "GetWindowTextW", "GetClassNameW", "GetWindowThreadProcessId",
+            "OpenProcess", "QueryFullProcessImageNameW", "GetKeyboardLayout", "LCIDToLocaleName", "GetLocaleInfoEx",
+            "SHQueryRecycleBinW", "GetBestInterface", "GetIfEntry2", "RegGetValueW",
+            "EnumDisplayDevicesW", "EnumDisplaySettingsExW", "MonitorFromPoint", "MonitorFromWindow", "GetDpiForMonitor",
+            "FindWindowExW", "GetWindowRect", "SetWindowPos", "GetTopWindow", "GetWindow", "IsZoomed", "IsWindowVisible",
+            "DwmGetWindowAttribute", "DwmSetWindowAttribute", "GetCursorPos", "SHAppBarMessage", "GetCurrentProcessId",
+            "CreateNamedPipeW", "ConnectNamedPipe", "DisconnectNamedPipe", "CallNamedPipeW", "ReadFile", "WriteFile",
+            "CloseHandle", "GetLastError", "CreateMutexW", "MessageBoxW",
+        ]
+        windows: Link { libs: ["kernel32", "user32", "shell32", "advapi32", "dwmapi", "shcore", "iphlpapi"] }
+    }
+}

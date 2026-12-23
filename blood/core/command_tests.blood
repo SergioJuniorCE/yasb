@@ -1,0 +1,23 @@
+namespace yasb
+
+test "commands from yasbc" {
+    assert parse_command("stop") is .Some(.Stop)
+    assert parse_command(" RELOAD ") is .Some(.Reload)
+    let .Some(.Bars { how, screen }) = parse_command("toggle-bar --screen Dell U2720Q") else { assert false; return }
+    assert how == .Toggle && screen == .Some("Dell U2720Q")
+    assert parse_command("hide-bar") is .Some(.Bars { screen: .None, .. })
+}
+
+test "anything else is refused" {
+    assert parse_command("") is .None
+    assert parse_command("format-disk") is .None
+    assert parse_command("stop now") is .None
+    assert parse_command("show-bar --screen") is .None
+}
+
+test "screens" {
+    assert same_screen("display1", "\\\\.\\DISPLAY1")
+    assert on_screen(["*"], "\\\\.\\DISPLAY2", false)
+    assert on_screen(["primary"], "\\\\.\\DISPLAY1", true)
+    assert !on_screen(["primary", "DISPLAY1"], "\\\\.\\DISPLAY2", false)
+}

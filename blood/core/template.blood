@@ -1,0 +1,139 @@
+/// Widget labels. `{info[percent][total]:.0f}%` keeps the syntax YASB's Python labels use: a field
+/// between braces, and an optional `.Nf` format. `{{` and `}}` are literal braces.
+namespace yasb
+
+pub enum Value {
+    Num { n: f64 }
+    Text { s: str }
+}
+
+/// The fields one widget offers its label.
+pub struct Fields { priv all: Map<str, Value> }
+
+pub fn Fields.new() -> Fields { Fields { all: Map.new<str, Value>() } }
+pub fn Fields.num(mut f: Fields, key: str, n: f64) { f.all.insert(key.clone(), .Num(n)) }
+pub fn Fields.text(mut f: Fields, key: str, s: str) { f.all.insert(key.clone(), .Text(s.clone())) }
+
+/// `n` with exactly `places` decimals (at most 6), rounded half away from zero.
+pub fn fixed(n: f64, places: u64) -> str {
+    if !(n > -1.0e12 && n < 1.0e12) { return "?" }
+    let digits = if places > 6 { 6 } else { places }
+    let scale: u64 = 1
+    for _ in 0..digits { scale *= 10 }
+    let size = if n < 0.0 { 0.0 - n } else { n }
+    let units = (size * scale.to_f64() + 0.5).to_u64()
+    let out = ""
+    if n < 0.0 && units > 0 { out.push("-") }
+    out.push_u64(units / scale)
+    if digits > 0 {
+        out.push(".")
+        let rest = "${units % scale}"
+        for _ in rest.len()..digits { out.push("0") }
+        out.push(rest)
+    }
+    out
+}
+
+/// A number with no format: whole numbers without a point, others with one decimal.
+priv fn plain(n: f64) -> str {
+    let s = fixed(n, 1)
+    if s.ends_with(".0") { s[0..s.len() - 2].clone() } else { s }
+}
+
+priv fn places_of(spec: str) -> Option<u64> {
+    if spec.len() < 3 || !spec.starts_with(".") || !spec.ends_with("f") { return .None }
+    (try std.num.parse_u64(spec[1..spec.len() - 1])).ok()
+}
+
+priv fn push_field(mut out: str, field: str, fields: Fields) {
+    let cut = (try field.find(":")).ok() ?? field.len()
+    let name = field[0..cut]
+    let spec = if cut < field.len() { field[cut + 1..field.len()] } else { "" }
+    match fields.all.get_view(name) {
+        .None => {
+            // An unknown field stays as written, so a typo shows on the bar
+            out.push("{")
+            out.push(field)
+            out.push("}")
+        }
+        .Some(v) => match v {
+            .Text(s) => out.push(s)
+            .Num(n) => match places_of(spec) {
+                .Some(p) => out.push(fixed(n, p))
+                .None => out.push(plain(n))
+            }
+        }
+    }
+}
+
+pub fn render(label: str, fields: Fields) -> str {
+    let out = ""
+    let i: u64 = 0
+    let from: u64 = 0
+    while i < label.len() {
+        let c = label.byte(i)
+        if c != '{' && c != '}' { i += 1; continue }
+        out.push(label[from..i])
+        if i + 1 < label.len() && label.byte(i + 1) == c {
+            out.push(if c == '{' { "{" } else { "}" })
+            i += 2
+            from = i
+            continue
+        }
+        let end: Option<u64> = if c == '{' { (try label.find_from("}", i)).ok() } else { .None }
+        match end {
+            .Some(e) => {
+                push_field(mut out, label[i + 1..e], fields)
+                i = e + 1
+                from = i
+            }
+            .None => {
+                from = i
+                i += 1
+            }
+        }
+    }
+    out.push(label[from..label.len()])
+    out
+}
+
+/// Bytes the way YASB's widgets show them: 1024 steps, one decimal from KB up.
+pub fn size_text(bytes: u64) -> str {
+    let units: Vec<str> = ["B", "KB", "MB", "GB", "TB", "PB"]
+    let n = bytes.to_f64()
+    let u: u64 = 0
+    while n >= 1024.0 && u + 1 < units.len() {
+        n = n / 1024.0
+        u += 1
+    }
+    "${fixed(n, if u == 0 { 0 } else { 1 })} ${units[u]}"
+}
+
+/// A transfer rate from bytes per second, in 1000 steps of bits or 1024 steps of bytes.
+pub fn rate_text(bytes_per_second: f64, bits: bool, places: u64) -> str {
+    let units: Vec<str> = if bits { ["bps", "Kbps", "Mbps", "Gbps"] } else { ["B/s", "KB/s", "MB/s", "GB/s"] }
+    let step = if bits { 1000.0 } else { 1024.0 }
+    let n = if bits { bytes_per_second * 8.0 } else { bytes_per_second }
+    let u: u64 = 0
+    while n >= step && u + 1 < units.len() {
+        n = n / step
+        u += 1
+    }
+    "${fixed(n, if u == 0 { 0 } else { places })} ${units[u]}"
+}
+
+/// `text` cut to `max` characters with `ellipsis` after them; `max` 0 never cuts.
+pub fn shorten(text: str, max: u64, ellipsis: str) -> str {
+    if max == 0 { return text.clone() }
+    let out = ""
+    let n: u64 = 0
+    for c in text.chars() {
+        if n == max {
+            out.push(ellipsis)
+            return out
+        }
+        out.push_char(c)
+        n += 1
+    }
+    out
+}

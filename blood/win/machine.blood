@@ -1,0 +1,217 @@
+/// Readings for widgets, and the look Windows is set to. Everything answers something harmless off
+/// Windows, so the rest of YASB can be checked and tested anywhere.
+namespace yasb.win
+
+pub fn wide(s: str) -> Vec<u16> { std.sys.utf8_to_utf16_nul(s) }
+
+/// UTF-16 up to its end; "" for text that is not valid.
+pub fn narrow(units: Vec<u16>) -> str {
+    try { std.sys.utf16_to_utf8(units)? } catch { std.sys.Utf16Invalid { .. } => "" }
+}
+
+/// `n` zeroed 64-bit words, for a struct Windows fills in.
+pub fn words(n: u64) -> Vec<u64> { [0u64 for _ in 0..n] }
+
+/// The 32-bit field at byte `at`.
+pub fn word32(v: Vec<u64>, at: u64) -> u32 { ((v[at / 8] >> (at % 8 * 8)) & 0xFFFF_FFFF).to_u32() }
+
+pub fn signed32(v: Vec<u64>, at: u64) -> i64 {
+    let n = word32(v, at).to_i64()
+    if n >= 0x8000_0000 { n - 0x1_0000_0000 } else { n }
+}
+
+/// UTF-16 text of up to `cap` characters inside a struct, from byte `at`.
+pub fn text_at(v: Vec<u64>, at: u64, cap: u64) -> str {
+    let out: Vec<u16> = []
+    for i in 0..cap {
+        let b = at + i * 2
+        let unit = ((v[b / 8] >> (b % 8 * 8)) & 0xFFFF).to_u16()
+        if unit == 0 { break }
+        out.push(unit)
+    }
+    narrow(out)
+}
+
+priv const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000
+
+pub fn now() -> yasb.Moment needs { Raw } {
+    if !(std.os.target() is .Windows) { return yasb.Moment { year: 1970, month: 1, day: 1, weekday: 3 } }
+    // SYSTEMTIME: eight 16-bit numbers. Its week starts on Sunday, ours on Monday
+    let t = words(2)
+    Raw.local_time(mut t)
+    let part = [(t[i / 4] >> (i % 4 * 16)) & 0xFFFF for i in 0..8u64]
+    yasb.Moment { year: part[0], month: part[1], day: part[3], weekday: (part[2] + 6) % 7, hour: part[4], minute: part[5], second: part[6] }
+}
+
+priv fn cpu() -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    let idle: u64 = 0
+    let kernel: u64 = 0
+    let user: u64 = 0
+    if Raw.system_times(mut idle, mut kernel, mut user) == 0 { return .Missing }
+    // Kernel time includes idle time
+    let whole = kernel + user
+    .Cpu { busy: if whole > idle { whole - idle } else { 0 }, whole, cores: Raw.processors(0xFFFF).to_u64() }
+}
+
+priv fn memory() -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    // MEMORYSTATUSEX: its own size, then the load, the total and what is free
+    let m = words(8)
+    m[0] = 64
+    if Raw.memory_status(mut m) == 0 { return .Missing }
+    .Memory { total: m[1], free: m[2] }
+}
+
+priv fn battery() -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    // SYSTEM_POWER_STATUS: bytes for AC, flags and percent, then the seconds left at byte 4
+    let p = words(2)
+    if Raw.power_status(mut p) == 0 { return .Missing }
+    let flags = (p[0] >> 8) & 0xFF
+    let percent = (p[0] >> 16) & 0xFF
+    // 128 is no battery; 255 is unknown
+    if flags >= 128 || percent > 100 { return .Missing }
+    let left = word32(p, 4)
+    .Battery {
+        percent, plugged: (p[0] & 0xFF) == 1, charging: (flags & 8) != 0
+        seconds: if left == 0xFFFF_FFFF { .None } else { .Some(left.to_u64()) }
+    }
+}
+
+priv fn disk(letter: str) -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    let mine: u64 = 0
+    let total: u64 = 0
+    let free: u64 = 0
+    if Raw.disk_free(wide("$letter:\\"), mut mine, mut total, mut free) == 0 { return .Missing }
+    .Disk { total, free }
+}
+
+pub fn class_of(hwnd: u64) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let buf: Vec<u16> = [0u16 for _ in 0..256u64]
+    let _ = Raw.class_name(hwnd, mut buf, 256)
+    narrow(buf)
+}
+
+priv fn exe_of(pid: u32) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let process = Raw.open_process(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
+    if process == 0 { return "" }
+    let buf: Vec<u16> = [0u16 for _ in 0..1024u64]
+    let len: u32 = 1024
+    let ok = Raw.process_path(process, 0, mut buf, mut len)
+    let _ = Raw.close(process)
+    if ok == 0 { return "" }
+    let path = narrow(buf)
+    let from: u64 = 0
+    for i in 0..path.len() { if path.byte(i) == '\\' { from = i + 1 } }
+    path[from..path.len()].clone()
+}
+
+priv const NO_WINDOW: yasb.Reading = yasb.Reading.Window { title: "", class: "", exe: "", hwnd: 0 }
+
+/// The window in use. `None` while it is one of YASB's own, so a click on the bar keeps the title.
+priv fn active_window() -> Option<yasb.Reading> needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Some(.Missing) }
+    let hwnd = Raw.foreground()
+    if hwnd == 0 { return .Some(NO_WINDOW) }
+    let pid: u32 = 0
+    let _ = Raw.window_thread(hwnd, mut pid)
+    if pid == Raw.process_id() { return .None }
+    let class = class_of(hwnd)
+    // The desktop and the taskbar are windows too
+    if class == "Progman" || class == "WorkerW" || class == "Shell_TrayWnd" { return .Some(NO_WINDOW) }
+    let buf: Vec<u16> = [0u16 for _ in 0..512u64]
+    let _ = Raw.window_text(hwnd, mut buf, 512)
+    .Some(.Window { title: narrow(buf), class: move class, exe: exe_of(pid), hwnd })
+}
+
+/// The interface that leads to the internet. The address is only looked up in the routing table.
+priv fn network(at_ms: u64) -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    let index: u32 = 0
+    if Raw.best_interface(0x0808_0808, mut index) != 0 { return .Missing }
+    // MIB_IF_ROW2 is 1352 bytes: LUID at 0, index at 8, bytes in at 1208 and out at 1280
+    let row = words(169)
+    row[1] = index.to_u64()
+    if Raw.interface_row(mut row) != 0 { return .Missing }
+    .Net { luid: row[0], received: row[151], sent: row[160], at_ms }
+}
+
+/// The keyboard layout of the window in use.
+priv fn language() -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    let pid: u32 = 0
+    let thread = Raw.window_thread(Raw.foreground(), mut pid)
+    let id = (Raw.keyboard_layout(thread) & 0xFFFF).to_u32()
+    let tag: Vec<u16> = [0u16 for _ in 0..85u64]
+    if Raw.locale_name(id, mut tag, 85, 0) == 0 { return .Missing }
+    let name: Vec<u16> = [0u16 for _ in 0..128u64]
+    // LOCALE_SLOCALIZEDDISPLAYNAME
+    let _ = Raw.locale_info(tag, 2, mut name, 128)
+    .Language { tag: narrow(tag), name: narrow(name) }
+}
+
+priv fn recycle_bin() -> yasb.Reading needs { Raw } {
+    if !(std.os.target() is .Windows) { return .Missing }
+    // SHQUERYRBINFO: its own size, the bytes and the items
+    let b = words(3)
+    b[0] = 24
+    if Raw.recycle_bin(0, mut b) != 0 { return .Missing }
+    .Bin { count: b[2], bytes: b[1] }
+}
+
+/// Measures what `w` shows, `at_ms` on a clock that only moves forward.
+pub fn measure(mut w: yasb.Widget, at_ms: u64) needs { Raw } {
+    match w.settings.kind {
+        .Clock => w.take(.Time { at: now() })
+        .Cpu => w.take(cpu())
+        .Memory => w.take(memory())
+        .Battery => w.take(battery())
+        .Disk => w.take(disk(w.settings.drive))
+        .ActiveWindow => if active_window() is .Some(r) { w.take(move r) }
+        .NetworkTraffic => w.take(network(at_ms))
+        .Language => w.take(language())
+        .Bin => w.take(recycle_bin())
+    }
+}
+
+/// A DWORD under HKEY_CURRENT_USER.
+priv fn user_setting(path: str, name: str) -> Option<u32> needs { Raw } {
+    if !(std.os.target() is .Windows) { return .None }
+    let out: u32 = 0
+    let size: u32 = 4
+    // RRF_RT_REG_DWORD
+    if Raw.reg_value(0xFFFF_FFFF_8000_0001, wide(path), wide(name), 0x10, 0, mut out, mut size) != 0 { return .None }
+    .Some(out)
+}
+
+pub fn dark_mode() -> bool needs { Raw } {
+    (user_setting("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", "AppsUseLightTheme") ?? 1) == 0
+}
+
+/// Windows' accent colour as 0xRRGGBB. The registry keeps it as 0xAABBGGRR.
+pub fn accent() -> u32 needs { Raw } {
+    match user_setting("Software\\Microsoft\\Windows\\DWM", "AccentColor") {
+        .Some(c) => ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF)
+        .None => 0x0078D4
+    }
+}
+
+pub fn alert(title: str, text: str) needs { Raw } {
+    // MB_ICONWARNING
+    if std.os.target() is .Windows { let _ = Raw.message_box(0, wide(text), wide(title), 0x30) }
+}
+
+/// Whether this is the only YASB. The mutex has the Python version's name, so the two never run
+/// together, and it stays open until the process ends.
+pub fn only_instance() -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) { return true }
+    let mutex = Raw.create_mutex(0, 0, wide("yasb_reborn"))
+    let error = Raw.last_error()
+    // ERROR_ALREADY_EXISTS
+    if mutex != 0 && error == 183 { let _ = Raw.close(mutex) }
+    mutex != 0 && error != 183
+}

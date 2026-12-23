@@ -1,0 +1,6 @@
+/// `yasbc`: talks to a running bar.
+Package {
+    name: "yasb.cli"
+    entry: "yasb.cli.main"
+    deps: [Dep { name: "yasb.core" }, Dep { name: "yasb.win", allow_ffi: true }]
+}

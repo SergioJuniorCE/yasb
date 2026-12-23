@@ -1,0 +1,116 @@
+/// How a bar looks: three sections that share its length equally, as in `Bar.qml`, with a row of
+/// widgets in each.
+namespace yasb.app
+
+@derive(Copy, Eq)
+pub enum Msg {
+    Tick
+    Click { bar: u64, item: u64 }
+}
+
+pub fn color(p: yasb.Paint) -> ui.Color { ui.Color.from_rgb(p.rgb, p.alpha.to_f32() / 255.0) }
+
+priv fn ink(bar: Bar, item: Item) -> ui.Color {
+    color(match item.widget.settings.color {
+        .Some(p) => p
+        .None => match item.face.tone {
+            .Normal => bar.theme.text
+            .Success => bar.theme.success
+            .Warning => bar.theme.warning
+            .Critical => bar.theme.critical
+        }
+    })
+}
+
+priv fn draw_item(bar: Bar, index: u64, mut v: ui.View<Msg>) {
+    let item = bar.widgets[index]
+    let t = bar.theme
+    let c = ink(bar, item)
+    let has_other = !item.widget.settings.alternate.is_empty()
+    let box_style = v.style(ui.Style {
+        radius: 4.0
+        pad: ui.Insets.xy(4.0, 2.0)
+        hover_bg: if has_other { .Some(color(t.hover)) } else { .None }
+        pressed_bg: if has_other { .Some(color(t.pressed)) } else { .None }
+    })
+    v.row_ix(index, ui.Box { style: box_style, w: .Hug, gap: 6.0, align: .Center }) { mut v =>
+        if has_other { v.on_click(.Click { bar: bar.id, item: index }) }
+        if !item.face.icon.is_empty() {
+            let icon = v.style(ui.Style { color: .Some(c), font: ui.Font.sized(t.icon_size.to_f32(), bar.fonts.1) })
+            v.text("icon", item.face.icon, icon)
+        }
+        // On a side bar only icons fit
+        if !item.face.text.is_empty() && (!bar.config.edge.vertical() || item.face.icon.is_empty()) {
+            let text = v.style(ui.Style { color: .Some(c), font: ui.Font.sized(t.font_size.to_f32(), bar.fonts.0) })
+            v.text("text", item.face.text, text)
+        }
+    }
+}
+
+priv fn draw_items(bar: Bar, slot: yasb.Slot, mut v: ui.View<Msg>) {
+    for i in 0..bar.widgets.len() {
+        if bar.widgets[i].slot == slot && bar.widgets[i].face.shown { draw_item(bar, i, mut v) }
+    }
+}
+
+priv fn draw_section(bar: Bar, key: str, slot: yasb.Slot, mut v: ui.View<Msg>) {
+    let justify: ui.Justify = match slot { .Start => .Start, .Center => .Center, .End => .End }
+    let place = ui.Box { w: .Fill, h: .Fill, gap: bar.theme.spacing.to_f32(), align: .Center, justify }
+    if bar.config.edge.vertical() {
+        v.col(key, place) { mut v => draw_items(bar, slot, mut v) }
+    } else {
+        v.row(key, place) { mut v => draw_items(bar, slot, mut v) }
+    }
+}
+
+pub fn draw_bar(bar: Bar, mut v: ui.View<Msg>) {
+    let t = bar.theme
+    let side = bar.config.edge.vertical()
+    let pad = t.padding.to_f32()
+    let surface = v.style(ui.Style {
+        bg: .Some(color(t.bar_background))
+        radius: t.radius.to_f32()
+        border_w: t.border_width.to_f32()
+        border: .Some(color(t.bar_border))
+        pad: if side { ui.Insets.xy(0.0, pad) } else { ui.Insets.xy(pad, 0.0) }
+    })
+    let whole = ui.Box { style: surface, w: .Fill, h: .Fill, align: .Center }
+    if side {
+        v.col("bar", whole) { mut v => draw_sections(bar, mut v) }
+    } else {
+        v.row("bar", whole) { mut v => draw_sections(bar, mut v) }
+    }
+}
+
+priv fn draw_sections(bar: Bar, mut v: ui.View<Msg>) {
+    draw_section(bar, "start", .Start, mut v)
+    draw_section(bar, "center", .Center, mut v)
+    draw_section(bar, "end", .End, mut v)
+}
+
+pub fn draw(id: u64, s: State, mut v: ui.View<Msg>) {
+    for bar in s.bars { if bar.id == id { draw_bar(bar, mut v) } }
+}
+
+pub fn shell(s: State, mut sh: ui.app.Shell<u64, Msg>) {
+    for bar in s.bars {
+        let k = bar.screen.scale
+        sh.window_with(bar.id, bar.title, ui.app.WindowSpec {
+            kind: .FloatingPanel {
+                size: ui.app.Size.new((bar.area.w.to_f64() / k).to_f32(), (bar.area.h.to_f64() / k).to_f32())
+                close: .Ask
+                visible: bar.presence.shown
+            }
+            theme: if bar.theme.dark { .Dark } else { .Light }
+        })
+    }
+    sh.every("tick", std.time.millis(100), .Tick)
+}
+
+pub fn update(mut s: State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
+    match msg {
+        // The work is between turns, where the services are; this only wakes the loop
+        .Tick => {}
+        .Click { bar, item } => s.click(bar, item)
+    }
+}

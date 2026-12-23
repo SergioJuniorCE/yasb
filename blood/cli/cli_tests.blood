@@ -1,0 +1,11 @@
+namespace yasb.cli
+
+test "exit codes" {
+    provide { std.sys.Stdio.Null, std.sys.Clock.Fixed, yasb.win.Raw } {
+        assert run(["--version"]) == 0
+        assert run([]) == 0
+        assert run(["explode"]) == 2
+        // No bar to answer
+        assert run(["stop"]) == 1
+    }
+}

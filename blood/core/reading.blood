@@ -1,0 +1,168 @@
+/// What a widget measured, and what it shows for it. Reading the machine is `yasb.win`'s job; this
+/// part is pure.
+namespace yasb
+
+/// One measurement. `Missing` is a value Windows would not give, such as a battery on a desktop PC.
+pub enum Reading {
+    Time { at: Moment }
+    /// Busy and whole CPU time since boot, in 100 ns units
+    Cpu { busy: u64, whole: u64, cores: u64 }
+    Memory { total: u64, free: u64 }
+    /// `seconds` is `None` while plugged in or not yet known
+    Battery { percent: u64, plugged: bool, charging: bool, seconds: Option<u64> }
+    Disk { total: u64, free: u64 }
+    Window { title: str, class: str, exe: str, hwnd: u64 }
+    /// Bytes since the interface came up, at `at_ms`. `luid` tells interfaces apart
+    Net { luid: u64, received: u64, sent: u64, at_ms: u64 }
+    Language { tag: str, name: str }
+    Bin { count: u64, bytes: u64 }
+    Missing
+}
+
+@derive(Copy, Eq, Show)
+pub enum Tone { Normal, Success, Warning, Critical }
+
+@derive(Eq)
+pub struct Face {
+    pub shown: bool = true
+    pub icon: str = ""
+    pub text: str = ""
+    pub tone: Tone = Tone.Normal
+}
+
+/// A widget on a bar: its settings, and what it needs to remember between readings.
+pub struct Widget {
+    pub name: str
+    pub settings: Settings
+    pub alternate: bool = false
+    pub last: Reading = Reading.Missing
+    pub rate: Rate = Rate {}
+    pub due_ms: u64 = 0
+}
+
+/// Values that come from two readings.
+@derive(Copy)
+pub struct Rate {
+    pub percent: f64 = 0.0
+    pub down: f64 = 0.0
+    pub up: f64 = 0.0
+    pub down_bytes: u64 = 0
+    pub up_bytes: u64 = 0
+}
+
+pub fn Widget.new(name: str, move settings: Settings) -> Widget { Widget { name: name.clone(), settings: move settings } }
+
+/// Counters only grow, unless their device restarted.
+priv fn grown(now: u64, before: u64) -> u64 { if now >= before { now - before } else { 0 } }
+
+/// Takes in a new reading, and works out rates against the one before.
+pub fn Widget.take(mut w: Widget, move now: Reading) {
+    if now is .Cpu { busy, whole, .. } {
+        // The first reading is measured from boot, so the bar never opens with an empty number
+        let (busy0, whole0): (u64, u64) = if w.last is .Cpu { busy: b, whole: a, .. } { (b, a) } else { (0, 0) }
+        let span = grown(whole, whole0)
+        if span > 0 { w.rate.percent = std.num.min(100.0, grown(busy, busy0).to_f64() * 100.0 / span.to_f64()) }
+    }
+    if now is .Net { luid, received, sent, at_ms } {
+        if w.last is .Net { luid: luid0, received: r0, sent: s0, at_ms: t0 } {
+            let ms = grown(at_ms, t0)
+            if luid == luid0 && ms > 0 {
+                let down = grown(received, r0)
+                let up = grown(sent, s0)
+                w.rate.down = down.to_f64() * 1000.0 / ms.to_f64()
+                w.rate.up = up.to_f64() * 1000.0 / ms.to_f64()
+                w.rate.down_bytes += down
+                w.rate.up_bytes += up
+            } else if luid != luid0 {
+                w.rate.down = 0.0
+                w.rate.up = 0.0
+            }
+        }
+    }
+    w.last = move now
+}
+
+priv fn percent_of(part: u64, whole: u64) -> f64 { if whole == 0 { 0.0 } else { part.to_f64() * 100.0 / whole.to_f64() } }
+
+pub fn time_left(seconds: Option<u64>) -> str {
+    match seconds {
+        .Some(s) => if s >= 3600 { "${s / 3600}h ${s % 3600 / 60}m" } else { "${s / 60}m" }
+        .None => "unlimited"
+    }
+}
+
+/// Segoe Fluent Icons' battery glyphs, in tenths; charging ones follow the others.
+pub fn battery_icon(percent: u64, charging: bool) -> str {
+    let step = std.num.min(percent, 100) / 10
+    let plain: Vec<str> = ["\u{e850}", "\u{e851}", "\u{e852}", "\u{e853}", "\u{e854}", "\u{e855}", "\u{e856}", "\u{e857}", "\u{e858}", "\u{e859}", "\u{e83f}"]
+    let bolt: Vec<str> = ["\u{e85a}", "\u{e85b}", "\u{e85c}", "\u{e85d}", "\u{e85e}", "\u{e85f}", "\u{e860}", "\u{e861}", "\u{e862}", "\u{e83e}", "\u{ea93}"]
+    if charging { bolt[step].clone() } else { plain[step].clone() }
+}
+
+/// What the widget shows now.
+pub fn Widget.face(w: Widget) -> Face {
+    let s = w.settings
+    let label = if w.alternate { s.alternate.clone() } else { s.label.clone() }
+    let f = Fields.new()
+    let icon = s.icon.clone()
+    let tone = Tone.Normal
+    match w.last {
+        .Missing => return Face { shown: false }
+        .Time { at } => return Face { text: format_moment(at, label) }
+        .Cpu { cores, .. } => {
+            f.num("info[percent][total]", w.rate.percent)
+            f.num("info[cores][logical]", cores.to_f64())
+        }
+        .Memory { total, free } => {
+            f.num("virtual_mem_percent", percent_of(grown(total, free), total))
+            f.text("virtual_mem_free", size_text(free))
+            f.text("virtual_mem_total", size_text(total))
+            f.text("virtual_mem_used", size_text(grown(total, free)))
+        }
+        .Battery { percent, plugged, charging, seconds } => {
+            f.num("percent", percent.to_f64())
+            f.text("time_remaining", time_left(if plugged { .None } else { seconds }))
+            f.text("is_charging", if charging { "yes" } else { "no" })
+            if icon.is_empty() { icon = battery_icon(percent, plugged) }
+            let left = percent.to_i64()
+            if plugged { tone = .Success } else if left <= s.critical { tone = .Critical } else if left <= s.low { tone = .Warning }
+        }
+        .Disk { total, free } => {
+            let used = percent_of(grown(total, free), total)
+            f.num("percent", used)
+            f.text("used", size_text(grown(total, free)))
+            f.text("free", size_text(free))
+            f.text("total", size_text(total))
+            f.text("drive", s.drive)
+            if used >= 90.0 { tone = .Critical }
+        }
+        .Window { title, class, exe, hwnd } => {
+            if title.is_empty() { return Face { shown: false } }
+            f.text("win[title]", title)
+            f.text("win[class_name]", class)
+            f.text("win[process][name]", exe)
+            f.num("win[hwnd]", hwnd.to_f64())
+        }
+        .Net { .. } => {
+            f.text("download_speed", rate_text(w.rate.down, s.bits, 1))
+            f.text("upload_speed", rate_text(w.rate.up, s.bits, 1))
+            f.text("session_downloaded", size_text(w.rate.down_bytes))
+            f.text("session_uploaded", size_text(w.rate.up_bytes))
+        }
+        .Language { tag, name } => {
+            let cut = (try tag.find("-")).ok() ?? tag.len()
+            f.text("lang[language_code]", tag[0..cut].clone())
+            // `sr-Latn-RS`: the country is the last part
+            let at = cut
+            for i in cut..tag.len() { if tag.byte(i) == '-' { at = i + 1 } }
+            f.text("lang[country_code]", tag[at..tag.len()].clone())
+            f.text("lang[full_name]", name)
+        }
+        .Bin { count, bytes } => {
+            f.num("count", count.to_f64())
+            f.text("size", size_text(bytes))
+        }
+    }
+    let text = shorten(render(label, f), s.max_length.to_u64(), s.ellipsis)
+    Face { shown: !text.is_empty() || !icon.is_empty(), icon: move icon, text: move text, tone }
+}

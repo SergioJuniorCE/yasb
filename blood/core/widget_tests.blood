@@ -1,0 +1,24 @@
+namespace yasb
+
+test "a built-in needs no file, in any case" {
+    let errs = Issues {}
+    let .Some(s) = read_widget("cpu", .None, mut errs) else { assert false; return }
+    assert s.kind == .Cpu && s.interval == 2000 && errs.none()
+}
+
+test "a file makes a widget of its own from a built-in" {
+    let errs = Issues {}
+    let .Some(s) = read_widget("Data", .Some("type: Disk\ndrive: d\nlabel: \"D {percent:.0f}\"\nicon: \"\"\ncolor: \"#00FF00\"\n"), mut errs) else { assert false; return }
+    assert errs.none()
+    assert s.kind == .Disk && s.drive == "D" && s.label == "D {percent:.0f}" && s.icon == ""
+    assert s.color == .Some(Paint { rgb: 0x00FF00 })
+}
+
+test "unknown widgets and settings are reported" {
+    let errs = Issues {}
+    assert read_widget("Weather", .None, mut errs) is .None
+    assert read_widget("X", .Some("label: a"), mut errs) is .None
+    let _ = read_widget("Cpu", .Some("labl: a\nupdateInterval: 5"), mut errs)
+    assert errs.lines.len() == 4
+    assert errs.lines[0].starts_with("Weather: is not a built-in widget")
+}

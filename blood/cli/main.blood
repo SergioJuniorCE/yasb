@@ -1,0 +1,76 @@
+/// `yasbc`, the command line of the bar.
+namespace yasb.cli
+
+pub const VERSION: str = "3.0.0-blood.1"
+
+pub const HELP: str = """
+    yasbc: control YASB from the command line
+
+      yasbc stop                        close the bar
+      yasbc reload                      read the config again
+      yasbc show-bar   [--screen NAME]  show the bars, on one screen or all
+      yasbc hide-bar   [--screen NAME]
+      yasbc toggle-bar [--screen NAME]
+      yasbc monitor-info                list the screens
+      yasbc readings                    print what each widget measures now
+      yasbc --version
+
+    """
+
+priv fn say(text: str) needs { std.sys.Stdio } {
+    // Nothing to do about a closed terminal
+    let _ = try std.sys.Stdio.write_out(std.bytes.of_str("$text\n"))
+}
+
+priv fn readings() needs { std.sys.Stdio, std.sys.Clock, yasb.win.Raw } {
+    let names: Vec<str> = ["Clock", "Cpu", "Memory", "Battery", "Disk", "ActiveWindow", "NetworkTraffic", "Language", "Bin"]
+    let errs = yasb.Issues {}
+    let widgets: Vec<yasb.Widget> = []
+    for name in names {
+        if yasb.read_widget(name, .None, mut errs) is .Some(s) { widgets.push(yasb.Widget.new(name, s.clone())) }
+    }
+    // Twice, half a second apart, for the widgets that show a speed
+    for w in mut widgets { yasb.win.measure(mut w, std.sys.Clock.now() / 1_000_000) }
+    std.sys.Clock.sleep(std.time.millis(500))
+    for w in mut widgets {
+        yasb.win.measure(mut w, std.sys.Clock.now() / 1_000_000)
+        let face = w.face()
+        w.alternate = true
+        say(if face.shown { "${w.name}: ${face.text} | ${w.face().text}" } else { "${w.name}: nothing to show" })
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Clock, yasb.win.Raw } {
+    let line = std.text.join(args, " ")
+    match line {
+        "" | "help" | "-h" | "--help" => { say(HELP.trim()); return 0 }
+        "-v" | "--version" => { say("yasbc $VERSION"); return 0 }
+        "readings" => { readings(); return 0 }
+        "monitor-info" => {
+            for s in yasb.win.screens() {
+                let main = if s.primary { ", primary" } else { "" }
+                say("${s.name}: ${s.area.w}x${s.area.h} at ${s.area.x},${s.area.y}, scale ${yasb.fixed(s.scale, 2)}$main")
+            }
+            return 0
+        }
+        _ => {}
+    }
+    if yasb.parse_command(line) is .None {
+        std.sys.Stdio.eprintln("yasbc: unknown command '$line'. Try yasbc --help")
+        return 2
+    }
+    match yasb.win.send(line) {
+        .Some(reply) => if reply == "ACK" { 0 } else {
+            std.sys.Stdio.eprintln("yasbc: the bar answered '$reply'")
+            1
+        }
+        .None => {
+            std.sys.Stdio.eprintln("yasbc: YASB is not running")
+            1
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, yasb.win.Raw } { run(std.os.args()) }
+}

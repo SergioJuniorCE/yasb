@@ -1,0 +1,70 @@
+/// Whether a bar shows: what the user asked for, full-screen apps, and hiding by itself.
+namespace yasb
+
+/// How long the mouse is away before a bar that hides itself goes.
+pub const HIDE_AFTER_MS: u64 = 400
+
+@derive(Copy)
+pub struct Presence {
+    /// What the last show-bar, hide-bar or toggle-bar asked for
+    pub wanted: bool = true
+    pub shown: bool = true
+    priv away_ms: u64 = 0
+}
+
+/// A bar that is showing and that nobody has asked anything of yet.
+pub fn Presence.new() -> Presence { Presence {} }
+
+/// What a bar can see around it, in physical pixels.
+@derive(Copy)
+pub struct Around {
+    pub fullscreen: bool = false
+    pub maximized: bool = false
+    pub mouse_x: i64 = 0
+    pub mouse_y: i64 = 0
+}
+
+pub fn Rect.has(r: Rect, x: i64, y: i64) -> bool { x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h }
+
+pub fn hides_itself(config: BarConfig, maximized: bool) -> bool {
+    match config.auto_hide {
+        .Never => false
+        .Always => true
+        .Maximized => maximized && !config.reserve_space
+    }
+}
+
+/// The strip along the screen's edge that brings a hidden bar back.
+priv fn trigger(edge: Edge, bar: Rect, screen: Rect) -> Rect {
+    match edge {
+        .Top => Rect { x: bar.x, y: screen.y, w: bar.w, h: 2 }
+        .Bottom => Rect { x: bar.x, y: screen.y + screen.h - 2, w: bar.w, h: 2 }
+        .Left => Rect { x: screen.x, y: bar.y, w: 2, h: bar.h }
+        .Right => Rect { x: screen.x + screen.w - 2, y: bar.y, w: 2, h: bar.h }
+    }
+}
+
+pub fn Presence.update(mut p: Presence, config: BarConfig, bar: Rect, screen: Rect, around: Around, passed_ms: u64) {
+    if !p.wanted || (config.hide_on_fullscreen && config.always_on_top && around.fullscreen) {
+        p.shown = false
+        return
+    }
+    if !hides_itself(config, around.maximized) {
+        p.shown = true
+        p.away_ms = 0
+        return
+    }
+    let near = trigger(config.edge, bar, screen).has(around.mouse_x, around.mouse_y)
+        || (p.shown && bar.has(around.mouse_x, around.mouse_y))
+    if near {
+        p.shown = true
+        p.away_ms = 0
+    } else if p.shown {
+        p.away_ms += passed_ms
+        if p.away_ms >= HIDE_AFTER_MS { p.shown = false }
+    }
+}
+
+pub fn Presence.ask(mut p: Presence, how: Visibility) {
+    p.wanted = match how { .Show => true, .Hide => false, .Toggle => !p.wanted }
+}

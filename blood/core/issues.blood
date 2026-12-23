@@ -1,0 +1,89 @@
+/// Reading YAML with errors that name where they are: `bars.yasb-bar.edge: must be top, ...`.
+namespace yasb
+
+/// What is wrong with a file, one line each.
+pub struct Issues { pub lines: Vec<str> = [] }
+
+pub fn Issues.add(mut e: Issues, path: str, what: str) { e.lines.push("$path: $what") }
+pub fn Issues.none(e: Issues) -> bool { e.lines.is_empty() }
+
+pub fn child_path(path: str, key: str) -> str { if path.is_empty() { key.clone() } else { "$path.$key" } }
+
+/// The value of `key`, following aliases.
+pub fn field(doc: yaml.Doc, map: yaml.NodeId, key: str) -> Option<yaml.NodeId> {
+    match doc.get(map, key) {
+        .Some(id) => doc.resolve(id)
+        .None => .None
+    }
+}
+
+/// The keys and values of a mapping, in order. Reports anything that is not a mapping.
+pub fn entries(doc: yaml.Doc, map: yaml.NodeId, path: str, mut errs: Issues) -> Vec<(str, yaml.NodeId)> {
+    let out: Vec<(str, yaml.NodeId)> = []
+    if doc.is_null(map) { return out }
+    if !(doc.kind(map) is .Map) {
+        errs.add(path, "must be a mapping")
+        return out
+    }
+    let at = doc.first_child(map)
+    while at is .Some(key) {
+        let value = doc.next_child(map, key)
+        let .Some(v) = value else { break }
+        out.push((doc.as_str(key) ?? "", doc.resolve(v) ?? v))
+        at = doc.next_child(map, v)
+    }
+    out
+}
+
+pub fn read_str(doc: yaml.Doc, id: yaml.NodeId, path: str, old: str, mut errs: Issues) -> str {
+    if doc.kind(id) is .Scalar && !doc.is_null(id) {
+        if doc.as_str(id) is .Some(s) { return s.clone() }
+    }
+    errs.add(path, "must be text")
+    old.clone()
+}
+
+pub fn read_bool(doc: yaml.Doc, id: yaml.NodeId, path: str, old: bool, mut errs: Issues) -> bool {
+    match doc.as_bool(id) {
+        .Some(b) => b
+        .None => { errs.add(path, "must be true or false"); old }
+    }
+}
+
+pub fn read_int(doc: yaml.Doc, id: yaml.NodeId, path: str, old: i64, least: i64, mut errs: Issues) -> i64 {
+    match doc.as_i64(id) {
+        .Some(n) => {
+            if n >= least && n <= 1000000 { return n }
+            errs.add(path, "must be from $least to 1000000")
+            old
+        }
+        .None => { errs.add(path, "must be a whole number"); old }
+    }
+}
+
+/// Replaces `$env:NAME` with what `lookup` gives for it, in any case, as YASB's config does.
+pub fn expand_env(text: str, lookup: str -> str) -> str {
+    let out = ""
+    let i: u64 = 0
+    let from: u64 = 0
+    while i < text.len() {
+        if text.byte(i) == '$' && i + 5 <= text.len() && text.is_char_boundary(i + 5) && std.text.ascii_lower_str(text[i + 1..i + 5].clone()) == "env:" {
+            let end = i + 5
+            while end < text.len() && is_word(text.byte(end)) { end += 1 }
+            if end > i + 5 {
+                out.push(text[from..i])
+                out.push(lookup(text[i + 5..end].clone()))
+                i = end
+                from = end
+                continue
+            }
+        }
+        i += 1
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+pub fn is_word(c: u8) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+}

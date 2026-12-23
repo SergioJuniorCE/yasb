@@ -1,0 +1,5 @@
+/// YASB's folder: its config, themes and log. No windows, so its tests run anywhere.
+Package {
+    name: "yasb.home"
+    deps: [Dep { name: "yasb.core" }]
+}
