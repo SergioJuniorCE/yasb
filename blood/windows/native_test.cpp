@@ -144,10 +144,10 @@ int wmain(int argc, wchar_t** argv) {
     FLASHWINFO flash{sizeof flash, first, FLASHW_ALL, 3, 0};
     FlashWindowEx(&flash);
     std::printf("flashing: %s\n", waitFor([&] { return yasb_flashing(number(first)) != 0; }) ? "seen" : "not seen");
-    const long long at[] = {0, 0, 200, 100, 0, 0, 10000, 10000, 255};
-    const auto size = yasb_thumbnail(1, number(first), number(second), at);
-    expect((size >> 32) > 100 && (size & 0xffffffff) > 100, "a window is drawn into another");
-    expect(!yasb_thumbnail(1, number(first), 0, at) && !yasb_thumbnail(1, number(GetDesktopWindow()), number(second), at), "and removed, and only into our own");
+    const long long place[] = {0, 0, 200, 100, 0, 0, 10000, 10000, 255};
+    const auto extent = yasb_thumbnail(1, number(first), number(second), place);
+    expect((extent >> 32) > 100 && (extent & 0xffffffff) > 100, "a window is drawn into another");
+    expect(!yasb_thumbnail(1, number(first), 0, place) && !yasb_thumbnail(1, number(GetDesktopWindow()), number(second), place), "and removed, and only into our own");
     std::printf("peek: %u\n", yasb_peek(number(second), number(first)));
     yasb_peek(0, 0);
     yasb_folders(text, sizeof text);
