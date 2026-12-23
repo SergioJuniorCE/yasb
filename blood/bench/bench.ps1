@@ -12,10 +12,10 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading;
 public static class Bench {
     public delegate bool Each(IntPtr h, IntPtr l);
     public struct RECT { public int L, T, R, B; }
+    [DllImport("kernel32.dll")] static extern void Sleep(uint ms);
     [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr l);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
@@ -70,7 +70,7 @@ public static class Bench {
                 for (int i = 0; i < now.Length; i += 4) if (now[i] != before[i] || now[i + 1] != before[i + 1] || now[i + 2] != before[i + 2]) changed++;
                 if (changed * 2 > width * High) return new[] { shown, clock.Elapsed.TotalMilliseconds };
             }
-            Thread.Sleep(2);
+            Sleep(2);
         }
         throw new Exception(exe + " drew no bar in a minute");
     }

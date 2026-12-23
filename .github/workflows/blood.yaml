@@ -3,7 +3,7 @@ name: Blood
 on:
   push:
     branches: [blood-rewrite]
-    paths: ['blood/**', 'src/core/qml/Yasb/**', '.github/workflows/blood.yaml']
+    paths: ['blood/**', '!blood/bench/**', 'src/core/qml/Yasb/**', '.github/workflows/blood.yaml']
   workflow_dispatch:
 
 permissions:
