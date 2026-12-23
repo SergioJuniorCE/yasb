@@ -12,6 +12,8 @@ Add-Type -Namespace Native -Name Win -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 public struct RECT { public int L, T, R, B; }
@@ -36,6 +38,11 @@ function Wait-For($what, [scriptblock] $test) {
     throw "Never happened: $what"
 }
 function Bar($n) { [Native.Win]::FindWindowW([NullString]::Value, "YasbBar $n") }
+function Rect($h) {
+    $r = [Native.Win+RECT]::new()
+    [Native.Win]::GetWindowRect($h, [ref] $r) | Out-Null
+    $r
+}
 function WorkTop { [Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Top }
 
 Yasbc --version | Out-Null
@@ -48,8 +55,7 @@ try {
     Wait-For 'the first bar is on screen' { (Bar 1) -ne 0 -and [Native.Win]::IsWindowVisible((Bar 1)) }
     Start-Sleep 3
     Shot 'bar'
-    $r = [Native.Win+RECT]::new()
-    [Native.Win]::GetWindowRect((Bar 1), [ref] $r) | Out-Null
+    $r = Rect (Bar 1)
     Write-Host "bar at $($r.L),$($r.T) to $($r.R),$($r.B); work area top $before -> $(WorkTop)"
     $front = [uint32] 0
     [Native.Win]::GetWindowThreadProcessId([Native.Win]::GetForegroundWindow(), [ref] $front) | Out-Null
@@ -69,6 +75,46 @@ try {
     Start-Sleep 2
     Shot 'bottom'
     if ($bar.HasExited) { throw "yasb exited with $($bar.ExitCode)" }
+
+    # A theme, a widget made from another, a bar as long as its widgets, and one on the side
+    New-Item -ItemType Directory -Force "$env:YASB_CONFIG_HOME/themes", "$env:YASB_CONFIG_HOME/widgets" | Out-Null
+    Set-Content "$env:YASB_CONFIG_HOME/themes/warm.yaml" @'
+colors: { text: "#FFFFFF", background: "#803010" }
+bar: { fontSize: 15, radius: 8 }
+'@
+    Set-Content "$env:YASB_CONFIG_HOME/widgets/Used.yaml" @'
+type: Disk
+label: "used: {percent:.0f}%"
+alternateLabel: "used {used} of {total}, a longer label"
+color: "#FFD080"
+'@
+    Set-Content $config @'
+theme: warm
+bars:
+  short:
+    length: auto
+    always_on_top: true
+    margin: { top: 60 }
+    widgets: { center: [Used] }
+  side:
+    edge: left
+    always_on_top: true
+    widgets: { top: [Cpu, Memory], bottom: [Language] }
+'@
+    Wait-For 'two bars replace the one' { (Bar 3) -ne 0 -and (Bar 4) -ne 0 -and (Bar 2) -eq 0 }
+    Start-Sleep 2
+    Shot 'themed'
+    $a = Rect (Bar 3)
+    $side = Rect (Bar 4)
+    Write-Host "short bar $($a.L),$($a.T) to $($a.R),$($a.B); side bar $($side.L),$($side.T) to $($side.R),$($side.B)"
+    if (($side.R - $side.L) -ge ($side.B - $side.T)) { throw 'The side bar is not upright' }
+    [Native.Win]::SetCursorPos(($a.L + $a.R) / 2, ($a.T + $a.B) / 2) | Out-Null
+    Start-Sleep -Milliseconds 300
+    [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Wait-For 'a click shows the longer label, and the bar grows' { $b = Rect (Bar 3); ($b.R - $b.L) -gt ($a.R - $a.L + 40) }
+    Start-Sleep 1
+    Shot 'clicked'
 
     Yasbc stop | Out-Null
     if (-not $bar.WaitForExit(10000)) { throw 'stop did not end yasb' }
