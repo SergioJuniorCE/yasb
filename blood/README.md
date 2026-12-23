@@ -28,7 +28,8 @@ Run `.\yasbc.exe stop` before switching builds.
 - Widgets: `Clock`, `Cpu`, `Memory`, `Battery`, `Disk`, `ActiveWindow`, `NetworkTraffic`, `Language`,
   `Bin`, `PowerPlan`, `Volume` and `Microphone` in both builds. The Qt build adds `Gpu`, `Media`, `Weather`,
   `Github`, `ServerMonitor`, `GlazewmWorkspaces`, `PowerMenu`, `WindowSwitcher`, `Taskbar`, `Systray`,
-  `WindowsDesktops`, `Brightness`, `Dnd`, `Launchpad`, `KomorebiWorkspaces` and `Obs`; the Blood UI build
+  `WindowsDesktops`, `Brightness`, `Dnd`, `Launchpad`, `KomorebiWorkspaces`, `Obs`, `Network`, `Bluetooth`,
+  `Notifications`, `Updates`, `AudioVisualizer`, `Logitech`, `Wallpapers` and `QuickLaunch`; the Blood UI build
   accepts those names and shows nothing for them. Click a label in the Blood UI build to switch
   between its normal and alternate text.
 - Bars reload when the config, a theme, a widget file, the monitors or Windows' colours change.
@@ -41,7 +42,7 @@ time. To try this one without touching your setup, set `YASB_CONFIG_HOME` to ano
 
 ## Qt Quick preview
 
-The Qt build loads the original bar, slots, theme and 28 widget components. Blood supplies
+The Qt build loads the original bar, slots, theme and all 36 widget components. Blood supplies
 Windows readings and handles commands. The build adapts staged copies of the QML files for
 Qt 6.10 and the available services. Add widgets by name in `config.yaml`.
 
@@ -83,9 +84,18 @@ bars:
 | Launchpad | Start's apps with search, groups, drag to reorder, hiding, and running as administrator. The order starts from YASB 3's and is saved in `%LOCALAPPDATA%\YASB-Blood`, with the icons. |
 | KomorebiWorkspaces | Workspaces, clicking, scrolling, layer and optional icons. Needs `komorebic` on PATH. |
 | Obs | Recording, streaming, virtual camera, studio mode and the scene, over OBS's WebSocket server. Hidden while OBS is closed. |
+| Network | Connection, address, signal, and joining and leaving Wi-Fi networks. |
+| Bluetooth | Paired devices with their batteries, nearby devices, connecting and disconnecting, and the radio's switch. Pairing is left to Windows Settings. |
+| Notifications | Windows' notifications by app: open, dismiss, clear, and do not disturb. Windows must allow the app under Settings > Privacy & security > Notifications. |
+| Updates | Windows Update, winget and Scoop: what is available, updating and skipping a version. |
+| AudioVisualizer | The sound that plays, in every style of the original. |
+| Logitech | Batteries of Logitech mice, keyboards and headsets, over HID++. |
+| Wallpapers | Gallery of your folders, random and timed changes, with the transitions of the original. |
+| QuickLaunch | All 26 providers. Apps come from the same list as Launchpad's. Processes, ports and Control Panel items have a common icon. Emoji pins, snippets, recent apps and world clock pins start from YASB 3's and are saved in `%LOCALAPPDATA%\YASB-Blood\quick`. |
 
-Weather, Github and GlazewmWorkspaces make their requests from QML with Qt's network classes, so the bar never
-waits for them. Windows' COM and WinRT interfaces are called from the C++ files in `windows`. The rest is Blood.
+QuickLaunch's providers are JavaScript (`qml/ui/Yasb/quick`), as are the requests that Weather, Github,
+GlazewmWorkspaces and QuickLaunch make with Qt's network classes, so the bar never waits for them.
+What providers need of Windows they ask of Blood, and `windows/quick.cpp` answers. Windows' COM and WinRT interfaces are called from the C++ files in `windows`. The rest is Blood.
 
 The bar menu supports reload and exit. Native popup blur is unavailable.
 Default popups have an opaque background for readability.
@@ -147,9 +157,7 @@ but bars open without one. There is no setup wizard; a first run writes a defaul
 
 ## What is not here
 
-- The other services: apps, audio visualizer, bluetooth, energy saver controls,
-  GlazeWM's tiling direction and binding mode, Logitech, notifications, power mode,
-  processes, quick launch, updates, VS Code, wallpapers, and network details.
+- Energy saver and power mode controls, and GlazeWM's tiling direction and binding mode.
 - Other popups and context menu actions, custom layouts, addon management, cloud, the updater,
   autostart, and the rest of `yasbc`.
 
