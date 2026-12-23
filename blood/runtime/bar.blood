@@ -1,6 +1,6 @@
 /// The bars on screen and what they remember. Everything here runs between two turns of the window
 /// loop, on its thread.
-namespace yasb.app
+namespace yasb.runtime
 
 pub struct Bar {
     /// New for every reload, so an old window never takes a new bar's place

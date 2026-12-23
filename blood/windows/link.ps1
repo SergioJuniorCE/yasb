@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)] [string] $Ir,
     [Parameter(Mandatory)] [string] $Out,
+    [string[]] $ExtraLibs = @(),
     [ValidateSet('CONSOLE', 'WINDOWS')] [string] $Subsystem = 'CONSOLE'
 )
 $ErrorActionPreference = 'Stop'
@@ -52,6 +53,6 @@ $libs = 'kernel32 synchronization bcrypt ws2_32 legacy_stdio_definitions msvcrt 
         'user32 gdi32 shell32 advapi32 dwmapi shcore iphlpapi ole32 oleaut32 imm32 ' +
         'd3d12 dxgi dwrite dcomp dxguid' -split ' ' | ForEach-Object { "$_.lib" }
 & lld-link.exe /NOLOGO /Brepro "/SUBSYSTEM:$Subsystem" /ENTRY:mainCRTStartup /STACK:8388608 `
-    /NODEFAULTLIB:libcmt /MANIFEST:NO /OPT:REF /OPT:SAFEICF "/OUT:$Out" "@$rsp" @libs
+    /NODEFAULTLIB:libcmt /MANIFEST:NO /OPT:REF /OPT:SAFEICF "/OUT:$Out" "@$rsp" @libs @ExtraLibs
 if ($LASTEXITCODE -ne 0) { throw 'lld-link failed' }
 Write-Host "Linked $Out ($((Get-Item $Out).Length) bytes)"

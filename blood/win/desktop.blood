@@ -58,11 +58,10 @@ priv fn scale_at(area: yasb.Rect) -> f64 needs { Raw } {
 /// This process's window with this title; 0 until it is open.
 pub fn own_window(title: str) -> u64 needs { Raw } {
     if !(std.os.target() is .Windows) { return 0 }
-    let class = wide("BloodUiWindowClass")
     let name = wide(title)
     let hwnd: u64 = 0
     loop {
-        hwnd = Raw.find_window(0, hwnd, class, name)
+        hwnd = Raw.find_window(0, hwnd, .None, name)
         if hwnd == 0 { break 0 }
         let pid: u32 = 0
         let _ = Raw.window_thread(hwnd, mut pid)

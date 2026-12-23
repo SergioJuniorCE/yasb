@@ -4,3 +4,5 @@
 /bin/
 /smoke/
 !package.lock
+/qt-bin/
+/qt-smoke/

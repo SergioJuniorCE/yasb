@@ -1,0 +1,18 @@
+Package {
+    name: "yasb.qml"
+    entry: "yasb.qml.main"
+    deps: [
+        Dep { name: "yasb.core" }
+        Dep { name: "yasb.home" }
+        Dep { name: "yasb.win", allow_ffi: true }
+        Dep { name: "yasb.runtime", allow_ffi: true }
+        Dep {
+            name: "qt", allow_ffi: true
+            source: .Git {
+                url: "https://github.com/SergioJuniorCE/blood-qt.git"
+                rev: "25e0e58a36f40afa49b0d74bfb8a7352b8c91536"
+                path: "qt"
+            }
+        }
+    ]
+}

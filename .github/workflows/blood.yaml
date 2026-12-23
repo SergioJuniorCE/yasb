@@ -3,7 +3,7 @@ name: Blood
 on:
   push:
     branches: [blood-rewrite]
-    paths: ['blood/**', '.github/workflows/blood.yaml']
+    paths: ['blood/**', 'src/core/qml/Yasb/**', '.github/workflows/blood.yaml']
   workflow_dispatch:
 
 permissions:
@@ -38,6 +38,7 @@ jobs:
       - run: |
           blood build --emit-ir yasb.app.main --target x86_64-pc-windows-msvc -o out/yasb
           blood build --emit-ir yasb.cli.main --target x86_64-pc-windows-msvc -o out/yasbc
+          blood build --emit-ir yasb.qml.main --target x86_64-pc-windows-msvc -o out/qml
       - uses: actions/upload-artifact@v4
         with: { name: ir, path: blood/out, retention-days: 1 }
 
@@ -78,3 +79,28 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: smoke, path: blood/smoke }
+      - uses: actions/checkout@v5
+        with:
+          repository: SergioJuniorCE/blood-qt
+          ref: 25e0e58a36f40afa49b0d74bfb8a7352b8c91536
+          path: bridge
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.10.2'
+          cache: true
+      - name: Link and deploy Qt Quick
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
+          $env:PATH = "C:\llvm\bin;$env:PATH"
+          ./windows/qt.ps1 -Bridge ../bridge
+      - name: Run the Qt bar
+        run: |
+          $env:QT_QUICK_BACKEND = 'software'
+          ./windows/smoke.ps1 -Bin qt-bin -Out qt-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: qt-smoke, path: blood/qt-smoke }
+      - uses: actions/upload-artifact@v4
+        with: { name: yasb-qt-windows-x64, path: blood/qt-bin }

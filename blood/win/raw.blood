@@ -63,7 +63,7 @@ pub shareable extern service Raw {
     @target(os = "windows")
     fn monitor_dpi(monitor: u64, kind: i32, mut x: u32, mut y: u32) -> i32 = "GetDpiForMonitor";
     @target(os = "windows")
-    fn find_window(parent: u64, after: u64, @ptr class: [u16], @ptr title: [u16]) -> u64 = "FindWindowExW";
+    fn find_window(parent: u64, after: u64, @ptr class: Option<[u16]>, @ptr title: [u16]) -> u64 = "FindWindowExW";
     @target(os = "windows")
     fn window_rect(hwnd: u64, @ptr mut out: [u64]) -> i32 = "GetWindowRect";
     @target(os = "windows")

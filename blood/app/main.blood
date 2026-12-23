@@ -6,7 +6,7 @@ priv const TICK_MS: u64 = 100
 priv const LOOK_MS: u64 = 1000
 
 /// Registers the bars' fonts, one slot for each family, and falls back to Windows 10's icon font.
-priv fn set_fonts(mut r: ui.app.Runner<u64, Msg>, mut s: State, mut families: Vec<str>) needs { ui.WindowHost } {
+priv fn set_fonts(mut r: ui.app.Runner<u64, Msg>, mut s: yasb.runtime.State, mut families: Vec<str>) needs { ui.WindowHost } {
     for bar in mut s.bars {
         if bar.fonts.0 != 0 || !r.is_open(bar.id) { continue }
         bar.fonts = (font_slot(mut r, mut families, bar.theme.font_family, 4), font_slot(mut r, mut families, bar.theme.icon_family, 4))
@@ -36,7 +36,7 @@ pub fn main() -> u8 {
                 return 1
             }
         }
-        let s = State { home: home.clone(), log: yasb.home.Log.at("$home/yasb.log") }
+        let s = yasb.runtime.State { home: home.clone(), log: yasb.home.Log.at("$home/yasb.log") }
         let errs = s.load()
         if !errs.none() {
             yasb.win.alert("YASB could not start", "config.yaml has mistakes:\n\n${std.text.join(errs.lines, "\n")}")
@@ -46,7 +46,7 @@ pub fn main() -> u8 {
     }
 }
 
-priv fn run(mut s: State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+priv fn run(mut s: yasb.runtime.State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let r = ui.app.Runner.open<u64, Msg>()
     defer r.close()
     // A reload closes every window before the new ones open
@@ -82,7 +82,7 @@ priv fn run(mut s: State) -> u8 needs { ui.WindowHost, yasb.win.Raw, std.sys.Fs,
 }
 
 /// Measures the widgets that changed, for the bar's sections and for its own length when that is `auto`.
-priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: State) -> bool needs { ui.WindowHost } {
+priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: yasb.runtime.State) -> bool needs { ui.WindowHost } {
     let any = false
     for bar in mut s.bars {
         if bar.fitted || bar.fonts.0 == 0 { continue }
@@ -94,7 +94,7 @@ priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: State) -> bool needs { ui.Win
         for i in 0..widths.len() { bar.widgets[i].text_w = widths[i] }
         let need = (section_need(bar, .Start), section_need(bar, .Center), section_need(bar, .End))
         let pads = bar.theme.padding * 2
-        if bar.config.length is .Auto { bar.area = bar_area(bar.config, bar.screen, need.0 + need.1 + need.2 + pads) }
+        if bar.config.length is .Auto { bar.area = yasb.runtime.bar_area(bar.config, bar.screen, need.0 + need.1 + need.2 + pads) }
         let long = if bar.config.edge.vertical() { bar.area.h } else { bar.area.w }
         bar.sections = yasb.section_lengths((long.to_f64() / bar.screen.scale).to_i64() - pads, need)
         bar.fitted = true
@@ -103,7 +103,7 @@ priv fn fit(mut r: ui.app.Runner<u64, Msg>, mut s: State) -> bool needs { ui.Win
     any
 }
 
-priv fn text_widths(bar: Bar, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost } {
+priv fn text_widths(bar: yasb.runtime.Bar, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost } {
     let out: Vec<f32> = []
     for item in bar.widgets {
         out.push(sh.measure_text(item.face.text, bar.theme.font_size.to_f32(), bar.fonts.0, "").ceil() + 1.0)
@@ -112,7 +112,7 @@ priv fn text_widths(bar: Bar, sh: ui.Window) -> Vec<f32> needs { ui.WindowHost }
 }
 
 /// How long the widgets of one section are together, in points.
-priv fn section_need(bar: Bar, slot: yasb.Slot) -> i64 {
+priv fn section_need(bar: yasb.runtime.Bar, slot: yasb.Slot) -> i64 {
     let total: f32 = 0.0
     let side = bar.config.edge.vertical()
     for item in bar.widgets {

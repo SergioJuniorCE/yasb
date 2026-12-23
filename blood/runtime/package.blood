@@ -1,0 +1,8 @@
+Package {
+    name: "yasb.runtime"
+    deps: [
+        Dep { name: "yasb.core" }
+        Dep { name: "yasb.home" }
+        Dep { name: "yasb.win", allow_ffi: true }
+    ]
+}

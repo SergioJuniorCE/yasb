@@ -1,0 +1,17 @@
+namespace yasb.qml
+priv fn smoke() -> u8 needs { qt.Host } {
+    qt.import_path("bin/ui")
+    qt.boolean("testing", true)
+    if !qt.json("cpu", "{\"percent\":{\"total\":42},\"cores\":{\"total\":8}}") { return 6 }
+    if !qt.json("memory", "{\"total\":4096,\"available\":1024}") { return 6 }
+    if !qt.json("bars", "[{\"id\":1,\"name\":\"test\",\"screen\":\"primary\",\"edge\":\"top\",\"topmost\":true,\"autoSize\":false,\"thickness\":40,\"padding\":12,\"spacing\":12,\"radius\":0,\"background\":\"#202020\",\"text\":\"white\",\"font\":\"Sans\",\"fontSize\":14,\"accent\":\"blue\",\"items\":[{\"slot\":\"left\",\"kind\":\"Cpu\",\"index\":0},{\"slot\":\"right\",\"kind\":\"Memory\",\"index\":1}]}]") { return 6 }
+    if !qt.json("live", "{\"1\":{\"visible\":true,\"values\":[]}}") { return 6 }
+    if !qt.load("bin/ui/Main.qml") { return 7 }
+    for _ in 0..30u64 {
+        if !qt.wait(100) { break }
+        if qt.next() is .Some(value) {
+            if value == "42% 75%" { return 0 }
+        }
+    }
+    8
+}

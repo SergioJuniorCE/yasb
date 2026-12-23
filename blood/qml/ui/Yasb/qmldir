@@ -1,0 +1,7 @@
+module Yasb
+BarContext 1.0 BarContext.qml
+CpuMonitor 1.0 CpuMonitor.qml
+MemoryMonitor 1.0 MemoryMonitor.qml
+Backdrop 1.0 Backdrop.qml
+GraphicsMemory 1.0 GraphicsMemory.qml
+Hotkey 1.0 Hotkey.qml

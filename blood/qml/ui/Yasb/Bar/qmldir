@@ -1,0 +1,5 @@
+module Yasb.Bar
+BarBase 1.0 BarBase.qml
+BarMenu 1.0 BarMenu.qml
+Bar 1.0 Bar.qml
+WidgetSlot 1.0 WidgetSlot.qml

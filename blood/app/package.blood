@@ -5,6 +5,7 @@ Package {
     deps: [
         Dep { name: "yasb.core" }
         Dep { name: "yasb.home" }
+        Dep { name: "yasb.runtime", allow_ffi: true }
         Dep { name: "yasb.win", allow_ffi: true }
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.app", source: .Blood, allow_ffi: true }
