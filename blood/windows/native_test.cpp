@@ -336,12 +336,21 @@ int wmain(int argc, wchar_t** argv) {
             + title + L"</text><text>One</text><text>Two</text><text placement='attribution'>via test</text>"
             L"<image placement='appLogoOverride' hint-crop='circle' src='file:///C:/Windows/SystemApps/../System32/@WLOGO_96x96.png'/>"
             L"<image src='file://127.0.0.1/c$/Windows/win.ini'/></binding></visual></toast>");
-        Note::ToastNotificationManager::CreateToastNotifier(sender).Show(Note::ToastNotification(xml));
+        const auto notifier = Note::ToastNotificationManager::CreateToastNotifier(sender);
+        Note::ToastNotification toast(xml);
+        toast.Failed([](auto&&, const Note::ToastFailedEventArgs& e) { std::printf("toast refused: %08x\n", unsigned(e.ErrorCode().value)); std::fflush(stdout); });
+        int setting = -1;
+        try { setting = int(notifier.Setting()); notifier.Show(toast); }
+        catch (const winrt::hresult_error& e) { std::printf("toast error: %08x\n", unsigned(e.code().value)); }
+        std::printf("toast setting: %d\n", setting);
     };
     yasb_notification_changes();
     pump(1500);
     notify(L"First toast");
     notify(L"Second toast");
+    pump(3000);
+    std::printf("center: %s, %u changes\n", read(yasb_notifications).c_str(), yasb_notification_changes());
+    std::fflush(stdout);
     expect(waitFor([&] { const std::string all = read(yasb_notifications); return all.find("First toast") != std::string::npos && all.find("Second toast") != std::string::npos; }), "notifications are read");
     std::string notes = read(yasb_notifications);
     std::printf("notifications: %s\n", notes.c_str());
