@@ -203,6 +203,9 @@ bars:
             Start-Sleep -Milliseconds 500
             if ($example.wait) { Start-Sleep $example.wait }
             Shot $widget
+            if ($widget -eq 'Wallpapers') {
+                Wait-For 'small pictures are made' { @(Get-ChildItem "$env:LOCALAPPDATA/YASB-Blood/wallpapers" -Filter *.png -ErrorAction SilentlyContinue).Count -ge 5 }
+            }
             if ($example.press) {
                 [Windows.Forms.SendKeys]::SendWait($example.press)
                 Wait-For "$widget closes" { (Popup) -eq 0 -or

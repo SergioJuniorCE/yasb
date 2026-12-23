@@ -2,6 +2,7 @@
 // --window as an ordinary window, and with --tray as a notification icon.
 #include "common.h"
 #include "hidpp_test.h"
+#include <shobjidl.h>
 #include "wallpaper_layout.h"
 #include <shellapi.h>
 #include <systemmediatransportcontrolsinterop.h>
@@ -446,6 +447,29 @@ int wmain(int argc, wchar_t** argv) {
         wchar_t shown[MAX_PATH]{};
         SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, shown, 0);
         std::wprintf(L"shown: %s\n", shown);
+    }
+    {
+        winrt::com_ptr<IDesktopWallpaper> w = winrt::create_instance<IDesktopWallpaper>(__uuidof(DesktopWallpaper), CLSCTX_ALL);
+        DESKTOP_SLIDESHOW_STATE state{};
+        std::printf("status %lx %x\n", w->GetStatus(&state), unsigned(state));
+        std::printf("enable %lx\n", w->Enable(TRUE));
+        std::printf("set %lx\n", w->SetWallpaper(nullptr, (walls / L"more" / L"two.bmp").c_str()));
+        pump(1500);
+        PWSTR is = nullptr;
+        w->GetWallpaper(nullptr, &is);
+        std::wprintf(L"is %s\n", is ? is : L"(none)");
+        std::printf("spi %d %lu\n", SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, const_cast<wchar_t*>((walls / L"one.bmp").c_str()), SPIF_UPDATEINIFILE | SPIF_SENDCHANGE), GetLastError());
+        pump(1500);
+        w->GetWallpaper(nullptr, &is);
+        std::wprintf(L"is %s\n", is ? is : L"(none)");
+        HKEY key{};
+        for (PCWSTR at : {L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System", L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\ActiveDesktop"}) {
+            for (HKEY root : {HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}) {
+                wchar_t v[300]{}; DWORD n = sizeof v;
+                std::wprintf(L"policy %ld %s\n", RegGetValueW(root, at, L"Wallpaper", RRF_RT_REG_SZ, nullptr, v, &n), v);
+            }
+        }
+        (void)key;
     }
     expect(yasb_wallpaper_set(L"C:\\none.png", -1, L"", 0) == 0, "one that isn't there is not");
     const auto written = own().replace_filename(L"told me.txt");
