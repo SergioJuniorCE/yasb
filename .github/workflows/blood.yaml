@@ -34,7 +34,7 @@ jobs:
           sudo bash "$RUNNER_TEMP/llvm.sh" 21
       - run: blood pkg fetch
       - run: blood check
-      - run: blood test yasb yasb.win yasb.home yasb.cli
+      - run: blood test yasb yasb.win yasb.home yasb.cli yasb.runtime
       - run: |
           blood build --emit-ir yasb.app.main --target x86_64-pc-windows-msvc -o out/yasb
           blood build --emit-ir yasb.cli.main --target x86_64-pc-windows-msvc -o out/yasbc
@@ -98,6 +98,13 @@ jobs:
       - name: Run the Qt bar
         run: |
           $env:QT_QUICK_BACKEND = 'software'
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:QT_PLUGIN_PATH = $null
+          $env:QML2_IMPORT_PATH = $null
+          $env:QML_IMPORT_PATH = $null
+          $probe = Start-Process ./qt-bin/yasb.exe -ArgumentList '--smoke' -PassThru
+          if (-not $probe.WaitForExit(15000)) { $probe.Kill(); throw 'QML check timed out' }
+          if ($probe.ExitCode) { throw "QML check exited with $($probe.ExitCode)" }
           ./windows/smoke.ps1 -Bin qt-bin -Out qt-smoke
       - uses: actions/upload-artifact@v4
         if: always()

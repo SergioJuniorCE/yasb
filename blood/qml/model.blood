@@ -18,34 +18,40 @@ priv fn paint(p: yasb.Paint) -> str {
     quoted(out)
 }
 
-priv fn layout(bar: yasb.runtime.Bar) -> str {
+priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.sys.Fs } {
     let c = bar.config
     let t = bar.theme
     let edge = match c.edge { .Top => "top", .Bottom => "bottom", .Left => "left", .Right => "right" }
     let items: Vec<str> = []
-    for i in 0..bar.widgets.len() {
-        let item = bar.widgets[i]
-        let slot = match item.slot {
+    let theme_file = s.qml_file("themes", c.theme)
+    let next: u64 = 0
+    for placed in c.widgets {
+        let file = s.qml_file("widgets", placed.widget)
+        let i = next
+        let present = i < bar.widgets.len() && bar.widgets[i].widget.name == placed.widget
+        if present { next += 1 }
+        if !present && file.is_empty() { continue }
+        let slot = match placed.slot {
             .Start => if c.edge.vertical() { "top" } else { "left" }
             .Center => "center"
             .End => if c.edge.vertical() { "bottom" } else { "right" }
         }
-        let kind = match item.widget.name { "Cpu" => "Cpu", "Memory" => "Memory", _ => "Face" }
-        let color = match item.widget.settings.color { .Some(p) => paint(p), .None => "null" }
-        items.push("{\"slot\":\"$slot\",\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
+        let kind = match placed.widget { "Cpu" => "Cpu", "Memory" => "Memory", _ => "Face" }
+        let color = if present { match bar.widgets[i].widget.settings.color { .Some(p) => paint(p), .None => "null" } } else { "null" }
+        items.push("{\"slot\":\"$slot\",\"file\":${quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
     }
     let auto_size = c.length is .Auto
     let out = "{\"id\":${bar.id},\"name\":${quoted(c.name)},\"screen\":${quoted(bar.screen.name)},\"edge\":\"$edge\","
-    out.push("\"topmost\":${c.always_on_top},\"autoSize\":$auto_size,\"thickness\":${c.thickness},")
+    out.push("\"themeFile\":${quoted(theme_file)},\"topmost\":${c.always_on_top},\"autoSize\":$auto_size,\"thickness\":${c.thickness},")
     out.push("\"background\":${paint(t.bar_background)},\"text\":${paint(t.text)},\"accent\":${paint(t.accent)},")
     out.push("\"font\":${quoted(t.font_family)},\"fontSize\":${t.font_size},\"radius\":${t.radius},")
     out.push("\"padding\":${t.padding},\"spacing\":${t.spacing},\"items\":[${std.text.join(items, ",")}]}")
     out
 }
 
-priv fn layouts(s: yasb.runtime.State) -> str {
+priv fn layouts(s: yasb.runtime.State) -> str needs { std.sys.Fs } {
     let bars: Vec<str> = []
-    for bar in s.bars { bars.push(layout(bar)) }
+    for bar in s.bars { bars.push(layout(s, bar)) }
     "[${std.text.join(bars, ",")}]"
 }
 
@@ -63,7 +69,8 @@ priv fn readings(s: yasb.runtime.State) -> str {
 }
 
 /// WidgetSlot creates the original CPU and memory widgets with their own histories and popups.
-priv fn monitors(s: yasb.runtime.State) needs { qt.Host, yasb.win.Raw } {
+priv fn monitors(s: yasb.runtime.State, counters: yasb.win.Counters) needs { qt.Host, yasb.win.Raw } {
+    let d = counters.sample()
     let cpu = false
     let mem = false
     for bar in s.bars {
@@ -71,11 +78,11 @@ priv fn monitors(s: yasb.runtime.State) needs { qt.Host, yasb.win.Raw } {
             let w = item.widget
             if !cpu && w.last is .Cpu { cores, .. } {
                 let percent = yasb.fixed(w.rate.percent, 2)
-                let _ = qt.json("cpu", "{\"percent\":{\"total\":$percent},\"cores\":{\"total\":$cores}}")
+                let _ = qt.json("cpu", "{\"percent\":{\"total\":$percent},\"cores\":{\"total\":$cores,\"physical\":${counters.physical}},\"current\":${yasb.fixed(d.frequency, 1)},\"maximum\":${yasb.fixed(d.base, 1)}}")
                 cpu = true
             }
             if !mem && w.last is .Memory { total, free } {
-                let _ = qt.json("memory", "{\"total\":$total,\"available\":$free}")
+                let _ = qt.json("memory", "{\"total\":$total,\"available\":$free,\"cached\":${d.cache},\"swap\":{\"total\":${d.swap},\"used\":${d.used}}}")
                 mem = true
             }
         }

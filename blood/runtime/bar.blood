@@ -39,18 +39,38 @@ pub struct State {
     pub source: str = ""
     pub screens: Vec<yasb.win.Screen> = []
     pub quit: bool = false
+    /// Only the Qt executable can opt into running code from the config folder.
+    pub user_qml: bool = false
+}
+
+/// User widgets live in their own folder. A theme can be a single file.
+pub fn qml_path(home: str, folder: str, name: str) -> str {
+    if !yasb.valid_name(name) { return "" }
+    if (try std.text.rsplit_once(name, ".")).ok() is .Some(pair) {
+        return "$home/$folder/$name/${pair.after}.qml"
+    }
+    if folder == "themes" { "$home/themes/$name.qml" } else { "$home/widgets/$name/$name.qml" }
+}
+
+pub fn State.qml_file(s: State, folder: str, name: str) -> str needs { std.sys.Fs } {
+    if !s.user_qml || name.is_empty() { return "" }
+    let path = qml_path(s.home, folder, name)
+    if !((try std.sys.Fs.exists(path)).ok() ?? false) { return "" }
+    (try std.sys.Fs.resolve(path)).ok() ?? ""
 }
 
 /// Everything outside the program that shapes the bars, as one text: the files, and Windows' colours.
-priv fn sources(home: str, config: yasb.Config) -> str needs { std.sys.Fs, yasb.win.Raw } {
+priv fn sources(home: str, config: yasb.Config, user_qml: bool) -> str needs { std.sys.Fs, yasb.win.Raw } {
     let out = yasb.home.read_file("$home/config.yaml") ?? ""
     out.push("\u{0}${yasb.win.dark_mode()} ${yasb.win.accent()}")
     for bar in config.bars {
         out.push("\u{0}")
         out.push(theme_file(home, bar.theme) ?? "")
+        if user_qml { out.push(yasb.home.read_file(qml_path(home, "themes", bar.theme)) ?? "") }
         for w in bar.widgets {
             out.push("\u{0}")
             out.push(yasb.home.read_file("$home/widgets/${w.widget}.yaml") ?? "")
+            if user_qml { out.push(yasb.home.read_file(qml_path(home, "widgets", w.widget)) ?? "") }
         }
     }
     out
@@ -71,7 +91,7 @@ priv fn read_config(home: str, mut errs: yasb.Issues) -> yasb.Config needs { std
 pub fn State.stale(s: State) -> bool needs { std.sys.Fs, std.sys.Env, yasb.win.Raw } {
     let errs = yasb.Issues {}
     let config = read_config(s.home, mut errs)
-    sources(s.home, config) != s.source || yasb.win.screens() != s.screens
+    sources(s.home, config, s.user_qml) != s.source || yasb.win.screens() != s.screens
 }
 
 priv fn physical(n: i64, scale: f64) -> i64 {
@@ -110,7 +130,7 @@ pub fn State.load(mut s: State) -> yasb.Issues needs { std.sys.Fs, std.sys.Env, 
     let errs = yasb.Issues {}
     let config = read_config(s.home, mut errs)
     // Also after a mistake, so it is reported once and not at every look
-    s.source = sources(s.home, config)
+    s.source = sources(s.home, config, s.user_qml)
     s.screens = yasb.win.screens()
     if !errs.none() {
         s.log.all(errs)
@@ -126,14 +146,20 @@ pub fn State.load(mut s: State) -> yasb.Issues needs { std.sys.Fs, std.sys.Env, 
             let widgets: Vec<Item> = []
             for w in c.widgets {
                 let file = yasb.home.read_file("${s.home}/widgets/${w.widget}.yaml")
+                if file is .None && yasb.kind_of(w.widget) is .None && !s.qml_file("widgets", w.widget).is_empty() { continue }
                 if yasb.read_widget(w.widget, file, mut notes) is .Some(settings) {
                     widgets.push(Item { slot: w.slot, widget: yasb.Widget.new(w.widget, settings.clone()) })
                 }
             }
+            let theme = if s.qml_file("themes", c.theme).is_empty() {
+                read_theme(s.home, c.theme, mut notes)
+            } else {
+                yasb.Theme.standard(yasb.win.dark_mode(), yasb.win.accent())
+            }
             let id = s.next_id
             s.next_id += 1
             s.bars.push(Bar {
-                id, title: "YasbBar $id", fonts: (0, 0), sections: (0, 0, 0), config: c.clone(), theme: read_theme(s.home, c.theme, mut notes)
+                id, title: "YasbBar $id", fonts: (0, 0), sections: (0, 0, 0), config: c.clone(), theme: move theme
                 screen: screen.clone(), area: bar_area(c, screen, 400), widgets: move widgets
             })
         }

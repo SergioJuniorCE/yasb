@@ -19,13 +19,16 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let pipe = yasb.win.Server.open()
     defer pipe.close()
     defer s.close()
+    let counters = yasb.win.Counters.open()
+    defer counters.close()
     let _ = s.measure(std.sys.Clock.now() / 1_000_000)
-    monitors(s)
+    monitors(s, counters)
     if !qt.json("live", readings(s)) || !qt.json("bars", layouts(s)) { return 2 }
     qt.import_path(ui)
     if !qt.load("$ui/Main.qml") { return 3 }
     let last = std.sys.Clock.now() / 1_000_000
     let looked = last
+    let sampled = last
     while qt.wait(100) {
         let now = std.sys.Clock.now() / 1_000_000
         let before = s.next_id
@@ -44,9 +47,10 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
             looked = now
         }
         let reload = before != s.next_id || before_count != s.bars.len()
-        if s.measure(now) || reload {
-            monitors(s)
-            dirty = true
+        if s.measure(now) || reload { dirty = true }
+        if reload || now >= sampled + 2000 {
+            monitors(s, counters)
+            sampled = now
         }
         if s.arrange(now - last) { dirty = true }
         if dirty && !qt.json("live", readings(s)) { return 4 }
@@ -62,18 +66,21 @@ pub fn main() -> u8 {
         defer qt.close()
         let args = std.os.args()
         qt.boolean("testing", false)
-        if args.len() == 1 && args[0] == "--smoke" { return smoke() }
-        if !(std.os.target() is .Windows) || !yasb.win.only_instance() { return 1 }
         let exe = (try std.sys.Process.self_path()).ok() ?? return 1
-        let dir = (try std.text.rsplit_once(exe, "\\")).ok() ?? return 1
+        let sep = if std.os.target() is .Windows { "\\" } else { "/" }
+        let dir = (try std.text.rsplit_once(exe, sep)).ok() ?? return 1
+        let ui = "${dir.before}/ui"
+        if args.len() == 1 && args[0] == "--smoke" { return smoke(ui) }
+        if !(std.os.target() is .Windows) || !yasb.win.only_instance() { return 1 }
         let home = yasb.home.config_home()
         if !(try yasb.home.prepare(home)).is_ok() { return 1 }
-        let s = yasb.runtime.State { home: home.clone(), log: yasb.home.Log.at("$home/yasb.log") }
+        let user_qml = args.len() == 1 && args[0] == "--user-qml"
+        let s = yasb.runtime.State { user_qml, home: home.clone(), log: yasb.home.Log.at("$home/yasb.log") }
         let errs = s.load()
         if !errs.none() {
             std.sys.Stdio.eprintln(std.text.join(errs.lines, "\n"))
             return 1
         }
-        run(mut s, "${dir.before}/ui")
+        run(mut s, ui)
     }
 }

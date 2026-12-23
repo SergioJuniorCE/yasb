@@ -1,0 +1,87 @@
+/// Additional readings for the Qt popup graphs and statistics.
+namespace yasb.win
+
+pub struct Counters {
+    priv query: u64 = 0
+    priv frequency: u64 = 0
+    priv performance: u64 = 0
+    priv swap: u64 = 0
+    pub physical: u64 = 0
+}
+
+priv fn physical_cores() -> u64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 0 }
+    // RelationProcessorCore. Each variable-length record describes one physical core.
+    let data = words(8192)
+    let bytes: u32 = 65536
+    if Raw.topology(0, mut data, mut bytes) == 0 { return 0 }
+    let count: u64 = 0
+    let at: u64 = 0
+    while at + 8 <= bytes.to_u64() {
+        let size = word32(data, at + 4).to_u64()
+        if size < 8 || at + size > bytes.to_u64() { return 0 }
+        count += 1
+        at += size
+    }
+    count
+}
+
+priv fn add_counter(query: u64, path: str) -> u64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 0 }
+    let handle: u64 = 0
+    if Raw.query_add(query, wide(path), 0, mut handle) == 0 { handle } else { 0 }
+}
+
+pub fn Counters.open() -> Counters needs { Raw } {
+    if !(std.os.target() is .Windows) { return Counters {} }
+    let query: u64 = 0
+    if Raw.query_open(0, 0, mut query) != 0 { return Counters { physical: physical_cores() } }
+    let result = Counters {
+        query
+        physical: physical_cores()
+        frequency: add_counter(query, "\\Processor Information(_Total)\\Processor Frequency")
+        performance: add_counter(query, "\\Processor Information(_Total)\\% Processor Performance")
+        swap: add_counter(query, "\\Paging File(_Total)\\% Usage")
+    }
+    let _ = Raw.query_collect(query)
+    result
+}
+
+pub fn Counters.close(c: Counters) needs { Raw } {
+    if std.os.target() is .Windows && c.query != 0 { let _ = Raw.query_close(c.query) }
+}
+
+priv fn value(handle: u64) -> f64 needs { Raw } {
+    if !(std.os.target() is .Windows) || handle == 0 { return 0.0 }
+    let buffer = words(2)
+    // PDH_FMT_DOUBLE | PDH_FMT_NOCAP100. Both VALID_DATA and NEW_DATA are usable.
+    if Raw.query_value(handle, 0x8200, 0, mut buffer) != 0 || word32(buffer, 0) > 1 { return 0.0 }
+    let n = std.f64.from_bits(buffer[1])
+    if n > 0.0 && n < 1.0e7 { n } else { 0.0 }
+}
+
+pub struct Detail {
+    pub frequency: f64 = 0.0
+    pub base: f64 = 0.0
+    pub cache: u64 = 0
+    pub swap: u64 = 0
+    pub used: u64 = 0
+}
+
+pub fn Counters.sample(c: Counters) -> Detail needs { Raw } {
+    let d = Detail {}
+    if !(std.os.target() is .Windows) { return d }
+    let perf = words(13)
+    // PERFORMANCE_INFORMATION on x64. Standby pages are not part of SystemCache.
+    if Raw.performance(mut perf, 104) != 0 {
+        d.cache = perf[6] * perf[10]
+        if perf[2] > perf[4] { d.swap = (perf[2] - perf[4]) * perf[10] }
+    }
+    if c.query != 0 && Raw.query_collect(c.query) == 0 {
+        d.base = value(c.frequency)
+        let ratio = value(c.performance)
+        d.frequency = if ratio > 0.0 { d.base * ratio / 100.0 } else { d.base }
+        d.used = (d.swap.to_f64() * std.num.min(100.0, value(c.swap)) / 100.0).to_u64()
+    }
+    d
+}

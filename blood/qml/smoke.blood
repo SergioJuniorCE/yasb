@@ -1,12 +1,38 @@
+/// A deterministic Qt Quick check on any host, including Linux with QT_QPA_PLATFORM=offscreen.
 namespace yasb.qml
-priv fn smoke() -> u8 needs { qt.Host } {
-    qt.import_path("bin/ui")
+
+priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
+    let config = yasb.BarConfig {
+        name: "Test \"bar\"", theme: "Amber"
+        widgets: [
+            yasb.Placed { slot: .Start, widget: "Cpu" }
+            yasb.Placed { slot: .Center, widget: "Custom" }
+            yasb.Placed { slot: .Center, widget: "Clock" }
+            yasb.Placed { slot: .End, widget: "Memory" }
+        ]
+    }
+    let items: Vec<yasb.runtime.Item> = []
+    for w in config.widgets {
+        if yasb.kind_of(w.widget) is .Some(kind) {
+            let widget = yasb.Widget.new(w.widget, yasb.Settings.standard(kind))
+            items.push(yasb.runtime.Item { slot: w.slot, widget: move widget, face: yasb.Face { text: "12:30" } })
+        }
+    }
+    let bar = yasb.runtime.Bar {
+        id: 1, title: "Test", config: move config, widgets: move items
+        screen: yasb.win.Screen { name: "Test", primary: true, scale: 1.0, area: yasb.Rect {} }
+        theme: yasb.Theme.standard(true, 0x0088ff)
+        area: yasb.Rect {}, fonts: (0, 0), sections: (0, 0, 0)
+    }
+    let state = yasb.runtime.State {
+        home: "qml/test data", user_qml: true, bars: [move bar], log: yasb.home.Log.at("")
+    }
+    qt.import_path(ui)
     qt.boolean("testing", true)
     if !qt.json("cpu", "{\"percent\":{\"total\":42},\"cores\":{\"total\":8}}") { return 6 }
     if !qt.json("memory", "{\"total\":4096,\"available\":1024}") { return 6 }
-    if !qt.json("bars", "[{\"id\":1,\"name\":\"test\",\"screen\":\"primary\",\"edge\":\"top\",\"topmost\":true,\"autoSize\":false,\"thickness\":40,\"padding\":12,\"spacing\":12,\"radius\":0,\"background\":\"#202020\",\"text\":\"white\",\"font\":\"Sans\",\"fontSize\":14,\"accent\":\"blue\",\"items\":[{\"slot\":\"left\",\"kind\":\"Cpu\",\"index\":0},{\"slot\":\"right\",\"kind\":\"Memory\",\"index\":1}]}]") { return 6 }
-    if !qt.json("live", "{\"1\":{\"visible\":true,\"values\":[]}}") { return 6 }
-    if !qt.load("bin/ui/Main.qml") { return 7 }
+    if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
+    if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..30u64 {
         if !qt.wait(100) { break }
         if qt.next() is .Some(value) {

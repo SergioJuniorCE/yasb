@@ -1,0 +1,8 @@
+namespace yasb.runtime
+
+test "QML files follow YASB naming and reject paths" {
+    assert qml_path("config", "themes", "Amber") == "config/themes/Amber.qml"
+    assert qml_path("config", "widgets", "Custom") == "config/widgets/Custom/Custom.qml"
+    assert qml_path("config", "widgets", "vendor.Clock") == "config/widgets/vendor.Clock/Clock.qml"
+    assert qml_path("config", "themes", "../other") == ""
+}
