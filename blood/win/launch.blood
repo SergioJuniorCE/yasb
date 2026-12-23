@@ -74,11 +74,11 @@ pub fn pressed() -> Vec<Press> needs { Raw } {
 }
 
 pub fn komorebi_changes() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.komorebi_changes() } else { 0 } }
-/// Komorebi's own JSON, or `null` while it is not running.
+/// Komorebi's own JSON, or an empty object while it is not running.
 pub fn komorebi() -> str needs { Raw } {
-    if !(std.os.target() is .Windows) { return "null" }
+    if !(std.os.target() is .Windows) { return "{}" }
     let data = bytes(4194304)
     let size = Raw.komorebi(mut data, 4194304)
-    if size == 0 { "null" } else { std.text.from_utf8_lossy(data[0..size.to_u64()]) }
+    if size == 0 { "{}" } else { std.text.from_utf8_lossy(data[0..size.to_u64()]) }
 }
 pub fn komorebi_focus(monitor: u32, workspace: u32) needs { Raw } { if std.os.target() is .Windows { Raw.komorebi_focus(monitor, workspace) } }

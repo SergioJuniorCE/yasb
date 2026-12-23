@@ -256,7 +256,7 @@ Item {
         verify("its workspaces", !first.populated && first.layout === "BSP" && web.name === "Web" && web.active && web.focused && web.windowCount === 2)
         model.appIcons = { enabledActive: true, hideFloating: true }
         verify("their icons", model.workspaces[1].icons.length === 1 && model.workspaces[1].icons[0].title === "First")
-        Blood.state.komorebi = null
+        Blood.state.komorebi = {}
         verify("komorebi closed", !model.connected && model.workspaces.length === 0)
     }
     function obsChecks(obs) {

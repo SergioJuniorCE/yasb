@@ -290,6 +290,7 @@ bars:
     if (-not $bar.WaitForExit(10000)) { throw 'stop did not end yasb' }
     Write-Host "yasb exited with $($bar.ExitCode)"
     if ($bar.ExitCode -ne 0) { throw 'yasb did not exit cleanly' }
+    if (Select-String -Quiet 'could not be read' (Join-Path $env:YASB_CONFIG_HOME 'yasb.log')) { throw 'A state could not be read' }
 } finally {
     Shot 'last'
     if (-not $bar.HasExited) { $bar.Kill() }
