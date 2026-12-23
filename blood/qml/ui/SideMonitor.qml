@@ -16,7 +16,7 @@ Item {
             setSource("Yasb/Widgets/" + kind + "/" + kind + ".qml", { bar: root.bar })
         }
         onLoaded: {
-            item.settings.label = ""
+            if ("label" in item.settings) item.settings.label = ""
             if ("alternateLabel" in item.settings) item.settings.alternateLabel = ""
         }
     }

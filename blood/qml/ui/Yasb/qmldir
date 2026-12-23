@@ -35,3 +35,7 @@ WindowList 1.0 WindowList.qml
 WindowThumbnail 1.0 WindowThumbnail.qml
 TaskbarApps 1.0 TaskbarApps.qml
 singleton Thumbnails 1.0 Thumbnails.qml
+SystrayModel 1.0 SystrayModel.qml
+VirtualDesktops 1.0 VirtualDesktops.qml
+DisplayBrightness 1.0 DisplayBrightness.qml
+DoNotDisturb 1.0 DoNotDisturb.qml

@@ -1,0 +1,32 @@
+namespace yasb.win
+
+test "notification icons keep YASB 3's names" {
+    let rows = records("4\u{1f}2\u{1f}{7820AE75-23E3-4229-82C1-E41CB67D5B9C}\u{1f}C:\\Windows\\explorer.exe\u{1f}Battery\u{1f}0\u{1f}\u{1e}5\u{1f}1\u{1f}\u{1f}C:\\App\\Chat.exe\u{1f}\u{1f}1\u{1f}\u{1e}bad\u{1f}\u{1e}")
+    let icons = tray_icons(rows)
+    assert icons.len() == 2 && icons[0].revision == 2 && !icons[0].hidden && icons[1].hidden
+    assert tray_key(icons[0]) == "7820ae75-23e3-4229-82c1-e41cb67d5b9c" && tray_key(icons[1]) == "C:\\App\\Chat.exe"
+    assert tray_json(icons[1], "x") == "{\"id\":5,\"key\":\"C:\\\\App\\\\Chat.exe\",\"path\":\"C:\\\\App\\\\Chat.exe\",\"exe\":\"Chat\",\"tip\":\"Chat\",\"hidden\":true,\"source\":\"x\"}"
+}
+
+test "virtual desktops are numbered from one" {
+    let d = desktops_json(records("front\u{1f}42\u{1f}0\u{1f}1\u{1f}1\u{1f}\u{1e}\u{1f}1\u{1f}0\u{1f}\u{1e} Mail \u{1f}0\u{1f}1\u{1f}\u{1e}"))
+    assert d.0 == "[{\"number\":1,\"name\":\"\",\"populated\":true},{\"number\":2,\"name\":\"Mail\",\"populated\":false}]"
+    assert d.1 == "{\"current\":2,\"window\":\"42\",\"windowPinned\":false,\"appPinned\":true,\"wallpaper\":true}"
+    assert desktops_json([]).0 == "[]"
+}
+
+test "a desktop command needs all of its parts" {
+    let .Some(o) = desktop_order("{\"do\":\"move\",\"number\":2,\"window\":\"77\"}") else { assert false; return }
+    assert o.command == 5 && o.number == 2 && o.window == 77
+    assert desktop_order("{\"do\":\"create\"}") is .Some(_)
+    assert desktop_order("{\"do\":\"move\",\"number\":2}") is .None
+    assert desktop_order("{\"do\":\"switch\",\"number\":-1}") is .None
+    assert desktop_order("{\"do\":\"wallpaper\",\"number\":1}") is .None
+    assert desktop_order("{\"do\":\"other\",\"number\":1}") is .None && desktop_order("{") is .None
+}
+
+test "displays say where they are" {
+    let json = displays_json(records("65537\u{1f}D1\u{1f}Dell\u{1f}HDMI\u{1f}40\u{1f}-1\u{1f}\u{1e}7\u{1f}D2\u{1f}Panel\u{1f}\u{1f}80\u{1f}50\u{1f}\u{1e}"))
+    assert json.contains("\"subtitle\":\"Monitor 1 · HDMI\",\"brightness\":40,\"contrast\":-1")
+    assert json.contains("\"subtitle\":\"Monitor 2\",\"brightness\":80,\"contrast\":50")
+}

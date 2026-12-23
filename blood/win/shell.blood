@@ -1,0 +1,133 @@
+/// Notification icons, virtual desktops, display brightness and do not disturb, from the C++ helpers.
+namespace yasb.win
+
+pub struct TrayIcon { pub number: u32, pub revision: u32, pub guid: str, pub path: str, pub tip: str, pub hidden: bool }
+
+/// The name YASB 3 saves an icon's place under: its GUID when it has one, and otherwise its program.
+pub fn tray_key(i: TrayIcon) -> str {
+    if i.guid.is_empty() { return i.path.clone() }
+    std.text.ascii_lower_str(i.guid).replace("{", "").replace("}", "")
+}
+pub fn tray_icons(rows: Vec<Vec<str>>) -> Vec<TrayIcon> {
+    let out: Vec<TrayIcon> = []
+    for r in rows {
+        if r.len() != 6 { continue }
+        out.push(TrayIcon {
+            number: number(r, 0).to_u32(), revision: number(r, 1).to_u32()
+            guid: r[2].clone(), path: r[3].clone(), tip: r[4].clone(), hidden: number(r, 5) != 0
+        })
+    }
+    out
+}
+pub fn tray_json(i: TrayIcon, picture: str) -> str {
+    let name = program_name(i.path)
+    let tip = if i.tip.is_empty() { name.clone() } else { i.tip.clone() }
+    let out = "{\"id\":${i.number},\"key\":${yasb.quoted(tray_key(i))},\"path\":${yasb.quoted(i.path)},\"exe\":${yasb.quoted(name)},"
+    out.push("\"tip\":${yasb.quoted(tip)},\"hidden\":${i.hidden},\"source\":${yasb.quoted(picture)}}")
+    out
+}
+
+/// The desktops in Task View's order, and then which is in view and what the front window is.
+pub fn desktops_json(rows: Vec<Vec<str>>) -> (str, str) {
+    if rows.is_empty() || rows[0].len() != 5 || rows[0][0] != "front" { return ("[]", "{}") }
+    let out: Vec<str> = []
+    let current = 0u64
+    for i in 1..rows.len() {
+        let r = rows[i]
+        if r.len() != 3 { continue }
+        if number(r, 2) != 0 { current = i }
+        out.push("{\"number\":$i,\"name\":${yasb.quoted(std.text.trim(r[0]))},\"populated\":${yes(r, 1)}}")
+    }
+    let f = rows[0]
+    let front = "{\"current\":$current,\"window\":${yasb.quoted(f[1])},\"windowPinned\":${yes(f, 2)},\"appPinned\":${yes(f, 3)},\"wallpaper\":${yes(f, 4)}}"
+    ("[${std.text.join(out, ",")}]", move front)
+}
+
+pub struct DesktopOrder { pub command: u32, pub number: u32, pub window: u64, pub text: str }
+priv fn parse_order(text: str) -> DesktopOrder fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    let command: u32 = match c.str_or("do", "")? {
+        "switch" => 1
+        "create" => 2
+        "remove" => 3
+        "rename" => 4
+        "move" => 5
+        "pin-window" => 6
+        "pin-app" => 7
+        "wallpaper" => 8
+        "wallpapers" => 9
+        _ => 0
+    }
+    let n = c.i64_or("number", 0)?
+    let window = (try std.num.parse_u64(c.str_or("window", "0")?)).ok() ?? 0
+    DesktopOrder { command, number: if n < 0 || n > 999 { 0 } else { n.to_u32() }, window, text: c.str_or("text", "")? }
+}
+/// `{"do":"rename","number":2,"window":"…","text":"Mail"}`, with what the command needs. `None` for anything else.
+pub fn desktop_order(text: str) -> Option<DesktopOrder> {
+    let o = (try parse_order(text)).ok() ?? return .None
+    let ok = match o.command {
+        0 => false
+        2 => true
+        5 => o.number > 0 && o.window != 0
+        6 | 7 => o.window != 0
+        8 => o.number > 0 && !o.text.is_empty()
+        9 => !o.text.is_empty()
+        _ => o.number > 0
+    }
+    if ok { .Some(o) } else { .None }
+}
+
+pub fn displays_json(rows: Vec<Vec<str>>) -> str {
+    let out: Vec<str> = []
+    for r in rows {
+        if r.len() != 6 { continue }
+        let place = "Monitor ${out.len() + 1}"
+        if !r[3].is_empty() { place.push(" · ${r[3]}") }
+        out.push("{\"monitor\":${number(r, 0)},\"name\":${yasb.quoted(r[2])},\"subtitle\":${yasb.quoted(place)},\"brightness\":${number(r, 4)},\"contrast\":${number(r, 5)}}")
+    }
+    "[${std.text.join(out, ",")}]"
+}
+
+/// Goes up with every message about an icon. The first call starts listening.
+pub fn tray_changes() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.tray_changes() } else { 0 } }
+pub fn tray() -> Vec<TrayIcon> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(TEXT_CAP.to_u64())
+    let size = Raw.tray(mut data, TEXT_CAP)
+    tray_icons(received(data, size))
+}
+pub fn tray_picture(id: u32) -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let data = bytes(65536)
+    let size = Raw.tray_image(id, mut data, 65536)
+    picture_url(data, size)
+}
+/// `button` as in Qt, and 8 for a double click. The process the icon belongs to.
+pub fn tray_click(id: u32, button: u32) -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.tray_click(id, button) } else { 0 } }
+pub fn tray_front(pid: u32) -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.tray_front(pid) } else { 2 } }
+pub fn tray_refresh() needs { Raw } { if std.os.target() is .Windows { Raw.tray_refresh() } }
+
+pub fn desktop_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(65536)
+    let size = Raw.desktops(mut data, 65536)
+    received(data, size)
+}
+pub fn order_desktop(o: DesktopOrder) needs { Raw } {
+    if std.os.target() is .Windows { Raw.desktop(o.command, o.number, o.window, wide(o.text)) }
+}
+
+pub fn display_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(16384)
+    let size = Raw.displays(mut data, 16384)
+    received(data, size)
+}
+pub fn set_display(monitor: u64, contrast: bool, level: u32) needs { Raw } {
+    if std.os.target() is .Windows { Raw.display_level(monitor, if contrast { 1 } else { 0 }, level) }
+}
+/// Reads the monitors again, now and every `seconds`; 0 for only now.
+pub fn refresh_displays(seconds: u32) needs { Raw } { if std.os.target() is .Windows { Raw.displays_refresh(seconds) } }
+
+/// 0 unknown, 1 off, 2 priority only, 3 alarms only. A `set` of 0 only reads.
+pub fn quiet(set: u32) -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.quiet(set) } else { 0 } }

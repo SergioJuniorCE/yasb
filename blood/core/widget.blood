@@ -7,6 +7,7 @@ pub enum Kind {
     Clock, Cpu, Memory, Battery, Disk, ActiveWindow, NetworkTraffic, Language, Bin, PowerPlan, Volume, Microphone
     // These have a face only in the Qt build
     Gpu, Media, Weather, Github, ServerMonitor, GlazewmWorkspaces, PowerMenu, WindowSwitcher, Taskbar
+    Systray, WindowsDesktops, Brightness, Dnd
 }
 
 pub fn kind_of(name: str) -> Option<Kind> {
@@ -32,6 +33,10 @@ pub fn kind_of(name: str) -> Option<Kind> {
         "powermenu" => .Some(.PowerMenu)
         "windowswitcher" => .Some(.WindowSwitcher)
         "taskbar" => .Some(.Taskbar)
+        "systray" => .Some(.Systray)
+        "windowsdesktops" => .Some(.WindowsDesktops)
+        "brightness" => .Some(.Brightness)
+        "dnd" => .Some(.Dnd)
         _ => .None
     }
 }

@@ -27,7 +27,8 @@ Run `.\yasbc.exe stop` before switching builds.
   `hide_on_fullscreen`, `auto_hide`, `backdrop`, `theme`, `widgets`.
 - Widgets: `Clock`, `Cpu`, `Memory`, `Battery`, `Disk`, `ActiveWindow`, `NetworkTraffic`, `Language`,
   `Bin`, `PowerPlan`, `Volume` and `Microphone` in both builds. The Qt build adds `Gpu`, `Media`, `Weather`,
-  `Github`, `ServerMonitor`, `GlazewmWorkspaces`, `PowerMenu` and `WindowSwitcher`; the Blood UI build
+  `Github`, `ServerMonitor`, `GlazewmWorkspaces`, `PowerMenu`, `WindowSwitcher`, `Taskbar`, `Systray`,
+  `WindowsDesktops`, `Brightness` and `Dnd`; the Blood UI build
   accepts those names and shows nothing for them. Click a label in the Blood UI build to switch
   between its normal and alternate text.
 - Bars reload when the config, a theme, a widget file, the monitors or Windows' colours change.
@@ -40,7 +41,7 @@ time. To try this one without touching your setup, set `YASB_CONFIG_HOME` to ano
 
 ## Qt Quick preview
 
-The Qt build loads the original bar, slots, theme and 20 widget components. Blood supplies
+The Qt build loads the original bar, slots, theme and 25 widget components. Blood supplies
 Windows readings and handles commands. The build adapts staged copies of the QML files for
 Qt 6.10 and the available services. Add widgets by name in `config.yaml`.
 
@@ -73,7 +74,12 @@ bars:
 | ServerMonitor | Status, response time and days left on the certificate. No Windows notifications. Servers are set in QML, as below. |
 | GlazewmWorkspaces | Workspaces, clicking, scrolling and optional icons, over GlazeWM's WebSocket on port 6123. |
 | PowerMenu | Account, uptime and every power action. |
-| WindowSwitcher | Icons and titles of open windows, switch and close. Opens with a click only, as global shortcuts are unavailable. `preview` shows no live thumbnails. |
+| WindowSwitcher | Icons and titles of open windows, switch and close. Opens with a click only, as global shortcuts are unavailable. `preview` shows live thumbnails. |
+| Taskbar | Pinned apps and open windows, start, minimize, restore and close, live previews, Peek, drag to reorder or pin, and menus with folders, terminal profiles and private windows. Pins start from YASB 3's and are saved in `%LOCALAPPDATA%\YASB-Blood`. |
+| Systray | Notification icons with clicks, tips, pinning and drag to reorder. Uses a hidden tray window; the hook into Explorer (`useHook`) is not here. Places start from YASB 3's and are saved in `%LOCALAPPDATA%\YASB-Blood`. |
+| WindowsDesktops | Switch, scroll, add, rename and remove desktops, move and pin windows, wallpapers. Uses Windows' private interfaces, which updates can change. No shortcuts. |
+| Brightness | Brightness and contrast over DDC/CI, a laptop's panel, and automatic levels by the time of day. Hidden where the display under the bar can't be set. |
+| Dnd | Do not disturb: off, priority only and alarms only. |
 
 Weather, Github and GlazewmWorkspaces make their requests from QML with Qt's network classes, so the bar never
 waits for them. Windows' COM and WinRT interfaces are called from the C++ files in `windows`. The rest is Blood.
@@ -135,9 +141,9 @@ but bars open without one. There is no setup wizard; a first run writes a defaul
 
 ## What is not here
 
-- The other services: apps, audio visualizer, bluetooth, brightness, do not disturb, energy saver controls,
+- The other services: apps, audio visualizer, bluetooth, energy saver controls,
   GlazeWM's tiling direction and binding mode, Komorebi, launchpad, Logitech, notifications, OBS, power mode,
-  processes, quick launch, systray, taskbar, updates, VS Code, wallpapers, virtual desktops, and network details.
+  processes, quick launch, updates, VS Code, wallpapers, and network details.
 - Other popups and context menu actions, custom layouts, addon management, cloud, the updater,
   autostart, and the rest of `yasbc`.
 

@@ -129,7 +129,7 @@ bars:
         # Exercise real, read-only popup interactions on the Windows desktop.
         $number = 4
         $helpers = @()
-        if ($Player) { $helpers = @('--window', '--play' | ForEach-Object { Start-Process $Player -ArgumentList $_ -PassThru }); Start-Sleep 2 }
+        if ($Player) { $helpers = @('--window', '--play', '--tray' | ForEach-Object { Start-Process $Player -ArgumentList $_ -PassThru }); Start-Sleep 2 }
         foreach ($example in @(
             @{ widget = "Clock"; title = "Calendar" }
             @{ widget = "Disk"; title = "Disk" }
@@ -142,6 +142,7 @@ bars:
             @{ widget = "Github"; title = "GitHub notifications" }
             @{ widget = "ServerMonitor"; title = "Server Monitor" }
             if ($Player) { @{ widget = "Media"; title = "Now playing" } }
+            if ($Player) { @{ widget = "Systray"; title = "Systray" } }
             # Only Escape is ever pressed in the power menu
             @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
             if ($Player) { @{ widget = "WindowSwitcher"; title = "Window Switcher"; press = "{ENTER}"; switches = $true } }
@@ -185,6 +186,24 @@ bars:
                 }
             }
         }
+        Set-Content $config @"
+bars:
+  popup:
+    always_on_top: true
+    length: auto
+    widgets: { center: [WindowsDesktops, Dnd, Brightness] }
+"@
+        $number++
+        Wait-For 'the desktops bar is visible' { [Native.Win]::IsWindowVisible((Bar $number)) }
+        Start-Sleep 2
+        $rect = Rect (Bar $number)
+        [Native.Win]::SetCursorPos($rect.L + 22, ($rect.T + $rect.B) / 2) | Out-Null
+        Start-Sleep -Milliseconds 200
+        [Native.Win]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero)
+        [Native.Win]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        Shot 'desktops-menu'
+        [Windows.Forms.SendKeys]::SendWait('{ESC}')
         if ($Player) {
             Set-Content $config @"
 bars:

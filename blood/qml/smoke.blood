@@ -28,6 +28,10 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "PowerMenu" }
             yasb.Placed { slot: .End, widget: "WindowSwitcher" }
             yasb.Placed { slot: .End, widget: "Taskbar" }
+            yasb.Placed { slot: .End, widget: "Systray" }
+            yasb.Placed { slot: .End, widget: "WindowsDesktops" }
+            yasb.Placed { slot: .End, widget: "Brightness" }
+            yasb.Placed { slot: .End, widget: "Dnd" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -82,6 +86,15 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("quickFolders", "{\"icon\":\"\",\"folders\":[{\"name\":\"Docs\",\"path\":\"C:\\\\Docs\",\"icon\":\"\"}]}")
     let terminal = "{ // comment\n \"profiles\": { \"defaults\": {\"icon\": \"a//b.png\"}, \"list\": [ {\"guid\": \"{1}\", \"name\": \"Shell\"}, {\"guid\": \"{2}\", \"hidden\": true}, ] } }"
     let _ = qt.json("terminals", "{\"aumid:WindowsTerminal\":{\"folder\":\"C:/T\",\"settings\":${yasb.quoted(terminal)}}}")
+    let icons = "4\u{1f}1\u{1f}{7820AE73-23E3-4229-82C1-E41CB67D5B9C}\u{1f}C:\\explorer.exe\u{1f}Volume\u{1f}0\u{1f}\u{1e}5\u{1f}1\u{1f}\u{1f}C:\\Chat.exe\u{1f}\u{1f}0\u{1f}\u{1e}"
+    icons.push("6\u{1f}1\u{1f}\u{1f}C:\\Clip.exe\u{1f}Clips\u{1f}0\u{1f}\u{1e}7\u{1f}1\u{1f}\u{1f}C:\\Quiet.exe\u{1f}Quiet\u{1f}1\u{1f}\u{1e}")
+    let _ = qt.json("tray", "[${std.text.join([yasb.win.tray_json(i, pixel) for i in yasb.win.tray_icons(yasb.win.records(icons))], ",")}]")
+    let _ = qt.json("trayPlaces", "{\"ours\":{},\"theirs\":{}}")
+    let desks = yasb.win.desktops_json(yasb.win.records("front\u{1f}42\u{1f}0\u{1f}1\u{1f}1\u{1f}\u{1e}\u{1f}1\u{1f}1\u{1f}\u{1e}Mail\u{1f}0\u{1f}0\u{1f}\u{1e}"))
+    let _ = qt.json("desktops", desks.0)
+    let _ = qt.json("desktopState", desks.1)
+    let _ = qt.json("displays", yasb.win.displays_json(yasb.win.records("65537\u{1f}D1\u{1f}Dell\u{1f}HDMI\u{1f}40\u{1f}-1\u{1f}\u{1e}7\u{1f}D2\u{1f}Panel\u{1f}\u{1f}80\u{1f}50\u{1f}\u{1e}")))
+    qt.number("quiet", 1.0)
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..30u64 {

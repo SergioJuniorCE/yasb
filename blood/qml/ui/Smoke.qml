@@ -3,6 +3,7 @@ import Yasb
 import "Yasb/forecast.js" as Forecast
 import "Yasb/github.js" as GitHub
 import "Yasb/taskbar.js" as Taskbar
+import "Yasb/tray.js" as Tray
 
 Item {
     id: probe
@@ -146,6 +147,57 @@ Item {
         switcher.toggle()
         verify("switcher", switcher.order.join() === "11,12" && switcher.current === 1)
     }
+    function trayChecks(systray) {
+        const model = Array.from(systray.children).find(item => item instanceof SystrayModel)
+        const ids = list => Array.from({ length: list.count }, (_, i) => list.get(i).iconId).join()
+        verify("notification icons", ids(model.unpinnedIcons) === "5,6" && ids(model.pinnedIcons) === "")
+        verify("a program's name as its tip", model.unpinnedIcons.get(0).tip === "Chat" && model.unpinnedIcons.get(0).source.startsWith("data:"))
+        model.showVolume = true
+        verify("Windows' own icons", ids(model.unpinnedIcons) === "4,5,6")
+        model.showVolume = false
+        model.hideIcons = ["chat"]
+        verify("a hidden program", ids(model.unpinnedIcons) === "6")
+        model.hideIcons = []
+        model.togglePinned(6)
+        verify("a pinned icon", ids(model.pinnedIcons) === "6" && ids(model.unpinnedIcons) === "5")
+        model.moveIcon(5, true, 0)
+        verify("a dropped icon", ids(model.pinnedIcons) === "5,6" && model.unpinnedIcons.count === 0)
+        model.load()
+        verify("saved places", ids(model.pinnedIcons) === "5,6")
+        Blood.state.tray = Blood.state.tray.filter(icon => icon.id !== 5)
+        verify("an app that closed", ids(model.pinnedIcons) === "6")
+        Blood.state.trayPlaces = { ours: {}, theirs: { [model.screenId]: { "C:\\Clip.exe": { is_pinned: false, index: 0 } } } }
+        model.load()
+        verify("places from YASB 3", ids(model.unpinnedIcons) === "6")
+        const places = Tray.saved({ a: { is_pinned: true, index: 0 }, gone: { is_pinned: true, index: 1 }, b: { is_pinned: true, index: 2 } }, ["b", "a"], ["c"])
+        verify("icons that are away keep their place", places.b.index === 0 && places.gone.index === 1 && places.a.index === 2 && !places.c.is_pinned)
+        verify("a screen's name", Tray.screenId({ manufacturer: "Dell Inc.", name: "\\\\.\\DISPLAY1", serialNumber: "x-1" }) === "DELLINCDISPLAY1X1")
+    }
+    function systemChecks(widgets) {
+        const [systray, desktops, brightness, dnd] = widgets
+        trayChecks(systray)
+        systray.togglePopup()
+        const spaces = desktops.service
+        verify("desktops", spaces.desktops.length === 2 && spaces.current === 1 && desktops.labelFor(spaces.desktops[0]).length > 0)
+        verify("no window yet", !spaces.hasWindow)
+        spaces.readForeground()
+        verify("the front window", spaces.hasWindow && spaces.appPinned && !spaces.windowPinned)
+        verify("a wallpaper's path", spaces.localPath("file:///C:/My%20Pictures/a.png") === "C:\\My Pictures\\a.png"
+            && spaces.localPath("file://nas/a.png") === "\\\\nas\\a.png")
+        desktops.openMenu(1)
+        verify("desktop menu", desktops.openedMenu !== null)
+        desktops.openRename(2)
+        const control = service(brightness, DisplayBrightness)
+        verify("brightness", brightness.visible && brightness.percent === 40 && control.displays.count === 2
+            && control.displays.get(0).subtitle === "Monitor 1 · HDMI" && control.displays.get(1).contrast === 50)
+        const at = (h, m) => new Date(2026, 0, 1, h, m)
+        verify("night", control.isNight("22:00", "06:30", at(23, 0)) && control.isNight("22:00", "06:30", at(6, 0))
+            && !control.isNight("22:00", "06:30", at(12, 0)) && control.isNight("01:00", "05:00", at(3, 0)) && !control.isNight("x", "05:00", at(3, 0)))
+        brightness.togglePopup()
+        verify("do not disturb", dnd.status === "disabled")
+        Blood.state.quiet = 2
+        verify("priority only", dnd.status === "priority" && service(dnd, DoNotDisturb).active)
+    }
     function exercise() {
         const cpu = bar.leftSlot.content.children[0].item
         const custom = bar.centerSlot.content.children[0].item
@@ -203,6 +255,7 @@ Item {
         verify("one-shot", !ClockStore.alarms[0].on && ClockStore.queue[0].name === "Noon")
         ClockStore.stop()
         moreChecks(Array.from(widgets).slice(10, 19).map(slot => slot.item))
+        systemChecks(Array.from(widgets).slice(19, 23).map(slot => slot.item))
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

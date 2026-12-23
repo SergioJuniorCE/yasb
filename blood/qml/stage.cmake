@@ -8,7 +8,8 @@ file(WRITE "${DEST}/Yasb/Widgets/qmldir" "module Yasb.Widgets\n")
 foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Volume Widgets/Microphone Widgets/Disk Widgets/Battery
                Widgets/NetworkTraffic Widgets/Language Widgets/Clock Widgets/ActiveWindow Widgets/Bin
                Widgets/Gpu Widgets/Media Widgets/Weather Widgets/Github Widgets/ServerMonitor Widgets/GlazewmWorkspaces
-               Widgets/PowerMenu Widgets/WindowSwitcher Widgets/Taskbar)
+               Widgets/PowerMenu Widgets/WindowSwitcher Widgets/Taskbar Widgets/Systray Widgets/WindowsDesktops Widgets/Brightness
+               Widgets/Dnd)
     file(COPY "${source}/${folder}/" DESTINATION "${DEST}/Yasb/${folder}")
     if(folder MATCHES "^Widgets/(.+)")
         file(APPEND "${DEST}/Yasb/Widgets/qmldir" "${CMAKE_MATCH_1} 1.0 ${CMAKE_MATCH_1}/${CMAKE_MATCH_1}.qml\n")

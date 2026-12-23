@@ -1,6 +1,7 @@
 // Checks the helpers without a bar. With --play it stays open as a media player for the desktop test, and with
-// --window as an ordinary window.
+// --window as an ordinary window, and with --tray as a notification icon.
 #include "common.h"
+#include <shellapi.h>
 #include <systemmediatransportcontrolsinterop.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.h>
@@ -29,12 +30,22 @@ unsigned yasb_flashing(unsigned long long);
 unsigned yasb_folders(char*, unsigned);
 unsigned long long yasb_thumbnail(unsigned, unsigned long long, unsigned long long, const long long*);
 unsigned yasb_peek(unsigned long long, unsigned long long);
+unsigned yasb_tray_changes();
+unsigned yasb_tray(char*, unsigned);
+unsigned yasb_tray_image(unsigned, BYTE*, unsigned);
+unsigned yasb_tray_click(unsigned, unsigned);
+unsigned yasb_desktops(char*, unsigned);
+void yasb_desktop(unsigned, unsigned, unsigned long long, PCWSTR);
+unsigned yasb_displays(char*, unsigned);
+unsigned yasb_quiet(unsigned);
 }
 namespace {
 using namespace winrt::Windows::Media;
 char text[262144];
 std::atomic<int> paused = 0;
 bool standing = false;
+std::atomic<int> clicks = 0;
+constexpr UINT TRAY = WM_APP + 1;
 
 void expect(bool ok, const char* what) {
     std::printf("%s: %s\n", ok ? "ok" : "FAILED", what);
@@ -50,9 +61,23 @@ bool waitFor(const std::function<bool()>& test) {
     for (int i = 0; i < 100; ++i) { if (test()) return true; pump(100); }
     return false;
 }
+void tray(HWND hwnd, DWORD what) {
+    NOTIFYICONDATAW data{sizeof data};
+    data.hWnd = hwnd;
+    data.uID = 7;
+    data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    data.uCallbackMessage = TRAY;
+    data.hIcon = LoadIconW(nullptr, IDI_INFORMATION);
+    wcscpy_s(data.szTip, L"Test icon");
+    SetPropW(hwnd, L"tray", hwnd);
+    Shell_NotifyIconW(what, &data);
+}
 HWND window(const wchar_t* title) {
     WNDCLASSW c{};
     c.lpfnWndProc = [](HWND h, UINT m, WPARAM w, LPARAM l) -> LRESULT {
+        static const UINT again = RegisterWindowMessageW(L"TaskbarCreated");
+        if (m == again && GetPropW(h, L"tray")) tray(h, NIM_ADD);
+        if (m == TRAY && l == WM_LBUTTONUP) ++clicks;
         if (m == WM_DESTROY) { if (standing) PostQuitMessage(0); return 0; }
         return DefWindowProcW(h, m, w, l);
     };
@@ -93,6 +118,7 @@ int wmain(int argc, wchar_t** argv) {
         standing = true;
         const bool player = !wcscmp(argv[1], L"--play");
         const HWND hwnd = window(player ? L"Test player" : L"Test window");
+        if (!wcscmp(argv[1], L"--tray")) { ShowWindow(hwnd, SW_HIDE); tray(hwnd, NIM_ADD); }
         SystemMediaTransportControls controls{nullptr};
         if (player) controls = play(hwnd);
         for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;) { TranslateMessage(&m); DispatchMessageW(&m); }
@@ -156,6 +182,60 @@ int wmain(int argc, wchar_t** argv) {
     DestroyWindow(first);
     DestroyWindow(second);
     pump(200);
+
+    const auto read = [](unsigned (*from)(char*, unsigned)) { return std::string(text, from(text, sizeof text)); };
+    yasb_tray_changes();
+    pump(500);
+    const HWND owner = window(L"Icon owner");
+    tray(owner, NIM_ADD);
+    unsigned icon = 0;
+    expect(waitFor([&] {
+        const std::string all = read(yasb_tray);
+        const size_t tip = all.find("\x1fTest icon\x1f");
+        if (tip == std::string::npos) return false;
+        const size_t start = all.rfind('\x1e', tip);
+        icon = unsigned(std::atoi(all.c_str() + (start == std::string::npos ? 0 : start + 1)));
+        return true;
+    }), "a notification icon is seen");
+    std::printf("icons: %s\n", read(yasb_tray).c_str());
+    expect(yasb_tray_image(icon, image, sizeof image) > 100 && !std::memcmp(image, "\x89PNG", 4), "with its picture");
+    expect(yasb_tray_click(icon, 1) == GetCurrentProcessId() && waitFor([] { return clicks > 0; }), "and told of a click");
+    tray(owner, NIM_DELETE);
+    expect(waitFor([&] { return read(yasb_tray).find("Test icon") == std::string::npos; }), "and gone when removed");
+    DestroyWindow(owner);
+
+    const auto desktops = [&] { return read(yasb_desktops); };
+    const auto count = [&] { const std::string all = desktops(); return std::count(all.begin(), all.end(), '\x1e') - 1; };
+    expect(waitFor([&] { return count() > 0; }), "the virtual desktops are read");
+    const auto had = count();
+    std::printf("desktops: %s\n", desktops().c_str());
+    yasb_desktop(2, 0, 0, L"");
+    expect(waitFor([&] { return count() == had + 1; }), "one is added");
+    const unsigned added = unsigned(had + 1);
+    yasb_desktop(4, added, 0, L"Mail");
+    expect(waitFor([&] { return desktops().find("\x1eMail\x1f") != std::string::npos; }), "and named");
+    const HWND moved = window(L"Moved");
+    pump(500);
+    yasb_desktop(5, added, number(moved), L"");
+    expect(waitFor([&] { return desktops().find("\x1eMail\x1f" "1\x1f") != std::string::npos; }), "a window moves to it");
+    yasb_desktop(1, added, 0, L"");
+    expect(waitFor([&] { return desktops().find("\x1eMail\x1f" "1\x1f" "1\x1f") != std::string::npos; }), "it comes into view");
+    yasb_desktop(3, added, 0, L"");
+    expect(waitFor([&] { return count() == had; }), "and is removed");
+    DestroyWindow(moved);
+
+    read(yasb_displays);
+    yasb_quiet(0);
+    pump(4000);
+    std::printf("displays: %s\n", read(yasb_displays).c_str());
+    std::printf("do not disturb: %u\n", yasb_quiet(0));
+    if (const unsigned was = yasb_quiet(0)) {
+        yasb_quiet(was == 2 ? 1 : 2);
+        pump(1500);
+        std::printf("after a change: %u\n", yasb_quiet(0));
+        yasb_quiet(was);
+        pump(500);
+    }
 
     yasb_gpu(text, sizeof text);
     pump(2500);

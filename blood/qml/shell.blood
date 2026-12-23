@@ -1,0 +1,129 @@
+/// The notification area, virtual desktops, brightness and do not disturb.
+namespace yasb.qml
+
+priv struct TrayPicture { id: u32, revision: u32, url: str }
+priv struct Shell {
+    changes: u32 = 0
+    due: u64 = 0
+    pictures: Vec<TrayPicture> = []
+    icons_sent: str = ""
+    /// The app whose icon was clicked, while its menu may be open
+    clicked: u32 = 0
+    front: u32 = 0
+    desktops_due: u64 = 0
+    desktops_sent: str = ""
+    state_sent: str = ""
+    displays_sent: str = ""
+    quiet: u32 = 99
+}
+
+/// Where each icon goes, by screen: what this version saved, and beside it YASB 3's files, which are only read.
+priv fn publish_tray_places(vault: str) needs { qt.Host, std.sys.Fs, std.sys.Env } {
+    let ours = if vault.is_empty() { "{}" } else { yasb.home.read_file("$vault/tray.json") ?? "{}" }
+    if !(try std.json.Value.parse(ours)).is_ok() { ours = "{}" }
+    let theirs: Vec<str> = []
+    if std.sys.Env.var("LOCALAPPDATA") is .Some(local) {
+        let dir = "$local/YASB/services/systray"
+        for e in (try std.sys.Fs.list(dir)).ok() ?? [] {
+            if !e.name.ends_with(".json") { continue }
+            let text = yasb.home.read_file("$dir/${e.name}") ?? continue
+            if (try std.json.Value.parse(text)).is_ok() { theirs.push("${yasb.quoted(e.name[0..e.name.len() - 5])}:$text") }
+        }
+    }
+    let _ = qt.json("trayPlaces", "{\"ours\":$ours,\"theirs\":{${std.text.join(theirs, ",")}}}")
+}
+
+priv fn publish_tray(mut v: Shell) needs { yasb.win.Raw, qt.Host } {
+    let rows: Vec<str> = []
+    let kept: Vec<TrayPicture> = []
+    for i in yasb.win.tray() {
+        let url = ""
+        let known = false
+        for p in v.pictures { if p.id == i.number && p.revision == i.revision { url = p.url.clone(); known = true } }
+        if !known && !i.hidden { url = yasb.win.tray_picture(i.number) }
+        rows.push(yasb.win.tray_json(i, url))
+        kept.push(TrayPicture { id: i.number, revision: i.revision, url: move url })
+    }
+    v.pictures = move kept
+    publish("tray", mut v.icons_sent, "[${std.text.join(rows, ",")}]")
+}
+
+priv fn publish_shell(mut v: Shell, vault: str, s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
+    if enabled(s, .Systray) {
+        if reload { publish_tray_places(vault) }
+        let changes = yasb.win.tray_changes()
+        // Now and then without a change, for the icons of apps that died
+        if reload || changes != v.changes || now >= v.due {
+            v.changes = changes
+            v.due = now + 5000
+            publish_tray(mut v)
+        }
+        if v.clicked != 0 {
+            let front = yasb.win.tray_front(v.clicked)
+            if front != v.front { v.front = front; qt.number("trayFront", front.to_f64()) }
+        }
+    }
+    if enabled(s, .WindowsDesktops) && (reload || now >= v.desktops_due) {
+        v.desktops_due = now + 200
+        let d = yasb.win.desktops_json(yasb.win.desktop_rows())
+        publish("desktops", mut v.desktops_sent, d.0.clone())
+        publish("desktopState", mut v.state_sent, d.1.clone())
+    }
+    if enabled(s, .Brightness) { publish("displays", mut v.displays_sent, yasb.win.displays_json(yasb.win.display_rows())) }
+    if enabled(s, .Dnd) {
+        let quiet = yasb.win.quiet(0)
+        if quiet != v.quiet { v.quiet = quiet; qt.number("quiet", quiet.to_f64()) }
+    }
+}
+
+/// Whether the message was one of these.
+priv fn shell_event(mut v: Shell, vault: str, mut s: yasb.runtime.State, message: str) -> bool needs { yasb.win.Raw, std.sys.Fs } {
+    if message == "tray-refresh" { if enabled(s, .Systray) { yasb.win.tray_refresh() }; return true }
+    if message == "tray-done" { v.clicked = 0; return true }
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    match cmd.before {
+        "tray-click" => {
+            if enabled(s, .Systray) {
+                if yasb.win.numbers(rest, 2) is .Some(n) {
+                    if n[0] > 0 && n[0] < 0xFFFF_FFFF && n[1] > 0 && n[1] <= 8 {
+                        // QML starts from 2 as well
+                        v.front = 2
+                        v.clicked = yasb.win.tray_click(n[0].to_u32(), n[1].to_u32())
+                    }
+                }
+            }
+        }
+        "tray-save" => {
+            if !vault.is_empty() && (try std.json.Value.parse(rest)).is_ok() {
+                if !(try std.sys.Fs.make_dir_all(vault)).is_ok() || !(try std.sys.Fs.write_atomic("$vault/tray.json", std.bytes.of_str(rest))).is_ok() {
+                    s.log.say("Could not save the places of the notification icons")
+                }
+            }
+        }
+        "desktop" => {
+            if enabled(s, .WindowsDesktops) {
+                if yasb.win.desktop_order(rest) is .Some(o) { yasb.win.order_desktop(o); v.desktops_due = 0 }
+            }
+        }
+        "display-level" => {
+            if enabled(s, .Brightness) {
+                if yasb.win.numbers(rest, 3) is .Some(n) {
+                    if n[0] > 0 && n[2] >= 0 && n[2] <= 100 { yasb.win.set_display(n[0].to_u64(), n[1] != 0, n[2].to_u32()) }
+                }
+            }
+        }
+        "displays-refresh" => {
+            if enabled(s, .Brightness) {
+                if yasb.win.numbers(rest, 1) is .Some(n) { if n[0] >= 0 && n[0] <= 86400 { yasb.win.refresh_displays(n[0].to_u32()) } }
+            }
+        }
+        "quiet" => {
+            if enabled(s, .Dnd) {
+                if yasb.win.numbers(rest, 1) is .Some(n) { if n[0] >= 1 && n[0] <= 3 { let _ = yasb.win.quiet(n[0].to_u32()) } }
+            }
+        }
+        _ => return false
+    }
+    true
+}
