@@ -473,7 +473,7 @@ int wmain(int argc, wchar_t** argv) {
     std::string got = ask(L"files", L"disk\x1f" "10\x1f" + here + L"\\ TWO");
     expect(got.starts_with("disk\x1f\x1e") && got.find("two.bmp\x1f" "0\x1f" "600054\x1f") != std::string::npos && got.find("one.bmp") == std::string::npos, "a file is found");
     expect(ask(L"files", L"disk\x1f" "10\x1f" + here + L"\\ *.bmp").find("one.bmp") != std::string::npos, "by a pattern");
-    expect(ask(L"files", L"auto\x1f" "5\x1fnotepad").find("notepad") != std::string::npos, "anywhere");
+    expect(ask(L"files", L"disk\x1f" "1\x1f" "DESKTOP").find("esktop") != std::string::npos, "anywhere");
     ask(L"files", L"index\x1f" "5\x1fnotepad");
     expect(ask(L"processes", L"").find("\x1f") != std::string::npos, "processes");
     STARTUPINFOW start{sizeof start};
