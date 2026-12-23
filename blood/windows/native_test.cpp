@@ -494,6 +494,7 @@ int wmain(int argc, wchar_t** argv) {
     expect(ask(L"hash", L"abc").find("900150983cd24fb0d6963f7d28e17f72\x1f" "a9993e364706816aba3e25717850c26c9cd0d89d\x1f" "ba7816bf") == 0, "hashes");
     expect(ask(L"random", L"16").size() == 34, "random bytes");
     expect(ask(L"control-panel", L"").find("Microsoft.") != std::string::npos, "Control Panel");
+    expect(ask(L"zones", L"Asia/Kolkata\x1f" "UTC\x1f" "Asia/Tokyo").find("\x1f" "330\x1f" "0\x1f" "540\x1f") != std::string::npos, "time zones");
     ask(L"clipboard", L"list\x1f" "10");
     expect(ask(L"colors", L"3").size() == 9 * 8 + 1, "colours around the mouse");
     yasb_start_reads();

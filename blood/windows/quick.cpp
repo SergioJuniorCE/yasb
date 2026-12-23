@@ -4,6 +4,7 @@
 #include "worker.h"
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
+#include <icu.h>
 #include <bcrypt.h>
 #include <oleauto.h>
 #include <psapi.h>
@@ -27,6 +28,7 @@
 #include <set>
 #include <vector>
 #pragma comment(lib, "bcrypt")
+#pragma comment(lib, "icu")
 #pragma comment(lib, "iphlpapi")
 #pragma comment(lib, "runtimeobject")
 #pragma comment(lib, "shlwapi")
@@ -681,6 +683,20 @@ void controlPanel(Rows& r) {
     RegCloseKey(key);
 }
 
+// Minutes from UTC now, in each of these IANA zones; the first is this PC's own
+void zones(Rows& r, const Args& names) {
+    const auto offset = [&](const UChar* name) {
+        UErrorCode e = U_ZERO_ERROR;
+        UCalendar* c = ucal_open(name, -1, nullptr, UCAL_GREGORIAN, &e);
+        const int ms = U_FAILURE(e) ? 0 : ucal_get(c, UCAL_ZONE_OFFSET, &e) + ucal_get(c, UCAL_DST_OFFSET, &e);
+        if (c) ucal_close(c);
+        r.add(ms / 60000);
+    };
+    offset(nullptr);
+    for (const wstring& name : names) offset(reinterpret_cast<const UChar*>(name.c_str()));
+    r.end();
+}
+
 // The colour picker
 
 // The pixels around the mouse, row by row
@@ -772,6 +788,7 @@ bool answer(Rows& r, unsigned id, const wstring& what, const Args& a) {
     }
     else if (what == L"describe") describe(r);
     else if (what == L"control-panel") controlPanel(r);
+    else if (what == L"zones") zones(r, a);
     else if (what == L"colors") colors(r, _wtoi(a[0].c_str()));
     else if (what == L"hide") hide(a[0]);
     else if (what == L"hash") hashes(r, a[0]);

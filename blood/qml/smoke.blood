@@ -42,6 +42,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
             yasb.Placed { slot: .End, widget: "AudioVisualizer" }
             yasb.Placed { slot: .End, widget: "Logitech" }
             yasb.Placed { slot: .End, widget: "Wallpapers" }
+            yasb.Placed { slot: .End, widget: "QuickLaunch" }
         ]
     }
     let items: Vec<yasb.runtime.Item> = []
@@ -123,6 +124,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let _ = qt.json("updatesScoop", yasb.win.updates(3, yasb.win.records("0\u{1f}0\u{1f}0\u{1f}\u{1f}0\u{1f}0\u{1f}\u{1f}\u{1e}")).json)
     let _ = qt.json("updatesSkipped", "{}")
     let _ = qt.json("wallpapers", "{\"scans\":0,\"sets\":0}")
+    let _ = qt.json("quickKept", "{\"recent\":{\"Beta::C:\\\\b.lnk\":{\"name\":\"Beta\",\"path\":\"C:\\\\b.lnk\",\"count\":3,\"last_used\":1}},\"snippets\":null,\"world_clock_pins\":[\"Tokyo\"],\"emoji_pins\":null,\"currency_rates\":null,\"hacker_news\":null}")
     let _ = qt.json("logitech", yasb.win.logitech_json(yasb.win.records("0\u{1f}\u{1e}a#1\u{1f}Mouse\u{1f}3\u{1f}receiver\u{1f}1\u{1f}4100\u{1f}1\u{1f}40\u{1f}4\u{1f}0\u{1f}\u{1e}b#255\u{1f}Headset\u{1f}8\u{1f}usb\u{1f}0\u{1f}4097\u{1f}1\u{1f}15\u{1f}19\u{1f}128\u{1f}\u{1e}")))
     let spaces = "{\"containers\":{\"elements\":[]},\"layout\":{\"Default\":\"BSP\"}},{\"name\":\"Web\",\"containers\":{\"elements\":[{\"windows\":{\"elements\":[{\"hwnd\":11,\"title\":\"First\"}]}}]},\"floating_windows\":{\"elements\":[{\"hwnd\":12}]},\"layer\":\"Tiling\"}"
     let _ = qt.json("komorebi", "{\"event\":{},\"state\":{\"monitors\":{\"focused\":0,\"elements\":[{\"id\":65537,\"workspaces\":{\"focused\":1,\"elements\":[$spaces]}}]}}}")

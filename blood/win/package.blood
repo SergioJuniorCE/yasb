@@ -18,7 +18,7 @@ Package {
             "yasb_notification_changes", "yasb_notifications", "yasb_notification_do",
             "yasb_updates_check", "yasb_updates", "yasb_updates_run", "yasb_loopback_open", "yasb_loopback_close", "yasb_loopback", "yasb_logitech", "yasb_logitech_refresh",
             "yasb_wallpapers_scan", "yasb_wallpapers", "yasb_wallpaper_images", "yasb_wallpaper_set", "yasb_wallpaper_small",
-            "yasb_wallpaper_made", "yasb_run_hidden",
+            "yasb_wallpaper_made", "yasb_run_hidden", "yasb_quick_ask", "yasb_quick_answer",
             "IsWindowEnabled", "GetAncestor", "GetPropW",
             "GetTickCount64", "IsIconic", "ShowWindow", "SetForegroundWindow", "GetLastActivePopup",
             "GetIpAddrTable", "GetLogicalDrives", "GetDriveTypeW", "GetVolumeInformationW", "GetKeyboardLayoutList",

@@ -54,7 +54,7 @@ Instantiator {
                 const kind = item.kind
                 const path = kind === "Face" ? "Face.qml"
                     : vertical && !["Clock", "Bin", "ActiveWindow", "Taskbar", "Systray", "WindowsDesktops", "Launchpad", "KomorebiWorkspaces",
-                        "Network", "Bluetooth", "Notifications", "Updates", "Logitech"].includes(kind) ? "SideMonitor.qml"
+                        "Network", "Bluetooth", "Notifications", "Updates", "Logitech", "QuickLaunch"].includes(kind) ? "SideMonitor.qml"
                     : "Yasb/Widgets/" + kind + "/" + kind + ".qml"
                 if (!slots[item.slot]) slots[item.slot] = []
                 slots[item.slot].push({ index: item.index, color: item.color, name: kind, url: item.file ? localFile(item.file) : Qt.resolvedUrl(path) })

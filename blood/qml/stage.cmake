@@ -10,7 +10,7 @@ foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Volum
                Widgets/Gpu Widgets/Media Widgets/Weather Widgets/Github Widgets/ServerMonitor Widgets/GlazewmWorkspaces
                Widgets/PowerMenu Widgets/WindowSwitcher Widgets/Taskbar Widgets/Systray Widgets/WindowsDesktops Widgets/Brightness
                Widgets/Dnd Widgets/Launchpad Widgets/KomorebiWorkspaces Widgets/Obs
-               Widgets/Network Widgets/Bluetooth Widgets/Notifications Widgets/Updates Widgets/AudioVisualizer Widgets/Logitech Widgets/Wallpapers)
+               Widgets/Network Widgets/Bluetooth Widgets/Notifications Widgets/Updates Widgets/AudioVisualizer Widgets/Logitech Widgets/Wallpapers Widgets/QuickLaunch)
     file(COPY "${source}/${folder}/" DESTINATION "${DEST}/Yasb/${folder}")
     if(folder MATCHES "^Widgets/(.+)")
         file(APPEND "${DEST}/Yasb/Widgets/qmldir" "${CMAKE_MATCH_1} 1.0 ${CMAKE_MATCH_1}/${CMAKE_MATCH_1}.qml\n")
@@ -119,3 +119,16 @@ if(place LESS 0)
 endif()
 string(REPLACE "profiles.join(\", \")" "profiles" bluetooth "${bluetooth}")
 file(WRITE "${DEST}/Yasb/Widgets/Bluetooth/Bluetooth.qml" "${bluetooth}")
+# ListModel's own modelReset can't be told from QML.
+file(READ "${source}/Widgets/QuickLaunch/QuickLaunch.qml" quick)
+string(FIND "${quick}" "function onModelReset()" place)
+if(place LESS 0)
+    message(FATAL_ERROR "The upstream quick launch has changed")
+endif()
+string(REPLACE "function onModelReset()" "function onReplaced()" quick "${quick}")
+file(WRITE "${DEST}/Yasb/Widgets/QuickLaunch/QuickLaunch.qml" "${quick}")
+# QML can't read a local file, but can import one.
+set(resources "${CMAKE_CURRENT_LIST_DIR}/../../src/core/services/quick_launch/providers/resources")
+file(READ "${resources}/emoji.json" emoji)
+file(WRITE "${DEST}/Yasb/quick/emoji.js" ".pragma library\nconst ALL = ${emoji}")
+file(COPY "${resources}/Everything64.dll" DESTINATION "${DEST}")

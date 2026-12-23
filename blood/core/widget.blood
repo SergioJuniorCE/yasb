@@ -8,7 +8,7 @@ pub enum Kind {
     // These have a face only in the Qt build
     Gpu, Media, Weather, Github, ServerMonitor, GlazewmWorkspaces, PowerMenu, WindowSwitcher, Taskbar
     Systray, WindowsDesktops, Brightness, Dnd, Launchpad, KomorebiWorkspaces, Obs
-    Network, Bluetooth, Notifications, Updates, AudioVisualizer, Logitech, Wallpapers
+    Network, Bluetooth, Notifications, Updates, AudioVisualizer, Logitech, Wallpapers, QuickLaunch
 }
 
 pub fn kind_of(name: str) -> Option<Kind> {
@@ -48,6 +48,7 @@ pub fn kind_of(name: str) -> Option<Kind> {
         "audiovisualizer" => .Some(.AudioVisualizer)
         "logitech" => .Some(.Logitech)
         "wallpapers" => .Some(.Wallpapers)
+        "quicklaunch" => .Some(.QuickLaunch)
         _ => .None
     }
 }

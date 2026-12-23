@@ -37,10 +37,11 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let last = std.sys.Clock.now() / 1_000_000
     let looked = last
     let sampled = last
-    while qt.wait(rest(services.apps.levels)) {
+    while qt.wait(rest(services.apps.levels, services.apps.quick, last)) {
         let clock = std.sys.Clock.now()
         let now = clock / 1_000_000
         publish_levels(mut services.apps.levels, clock)
+        publish_answers(mut services.apps.quick, now)
         // A visualizer draws more often than the rest needs a look
         let first = qt.next()
         if first is .None && now < last + 50 { continue }

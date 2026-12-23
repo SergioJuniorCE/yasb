@@ -1,0 +1,11 @@
+namespace yasb.win
+
+test "answers for Quick Launch" {
+    assert answer_json(records("7\u{1f}\u{1e}a \"b\"\u{1f}two\nlines\u{1f}\u{1e}\u{1f}\u{1e}")) == "{\"id\":7,\"rows\":[[\"a \\\"b\\\"\",\"two\\nlines\"],[\"\"]]}"
+    assert answer_json(records("7\u{1f}\u{1e}")) == "{\"id\":7,\"rows\":[]}" && answer_json([]) == ""
+}
+test "questions from Quick Launch" {
+    let .Some(q) = question("12 files disk\u{1f}5\u{1f}my file") else { assert false; return }
+    assert q.id == 12 && q.what == "files" && q.with == "disk\u{1f}5\u{1f}my file"
+    assert question("12 ports ") is .Some(_) && question("x files a") is .None && question("0 files a") is .None && question("12") is .None
+}

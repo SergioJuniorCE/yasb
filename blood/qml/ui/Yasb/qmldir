@@ -59,3 +59,5 @@ singleton WallpaperCount 1.0 WallpaperCount.qml
 WallpaperLibrary 1.0 WallpaperLibrary.qml
 WallpaperThumbnail 1.0 WallpaperThumbnail.qml
 Process 1.0 Process.qml
+singleton QuickAnswers 1.0 QuickAnswers.qml
+QuickLaunchSearch 1.0 QuickLaunchSearch.qml

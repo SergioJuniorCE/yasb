@@ -166,6 +166,7 @@ bars:
             @{ widget = "Logitech"; title = "Logitech"; set = "icon: `"\ue962`""; wait = 1 }
             @{ widget = "Wallpapers"; set = "folders: [`"$folder`"]"; press = "{ESC}"; wait = 4 }
             @{ widget = "Launchpad"; title = "Launchpad"; press = "{ESC}"; wait = 4 }
+            @{ widget = "QuickLaunch"; title = "Quick Launch"; types = @("note", "^a/ hosts", "^a{BS}{BS}c: tomato"); press = "{ESC}"; wait = 4 }
             # Only Escape is ever pressed in the power menu
             @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
             if ($Player) { @{ widget = "WindowSwitcher"; title = "Window Switcher"; press = "{ENTER}"; switches = $true } }
@@ -205,6 +206,12 @@ bars:
             Shot $widget
             if ($widget -eq 'Wallpapers') {
                 Wait-For 'small pictures are made' { @(Get-ChildItem "$env:LOCALAPPDATA/YASB-Blood/wallpapers" -Filter *.png -ErrorAction SilentlyContinue).Count -ge 5 }
+            }
+            $typed = 0
+            foreach ($keys in $example.types) {
+                [Windows.Forms.SendKeys]::SendWait($keys)
+                Start-Sleep 3
+                Shot "$widget-$((++$typed))"
             }
             if ($example.press) {
                 [Windows.Forms.SendKeys]::SendWait($example.press)

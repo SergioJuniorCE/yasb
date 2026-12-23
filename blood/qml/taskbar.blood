@@ -22,7 +22,7 @@ priv struct Taskbar {
     pictures: Vec<Picture> = []
 }
 
-priv fn shows_windows(s: yasb.runtime.State) -> bool { enabled(s, .Taskbar) || enabled(s, .WindowSwitcher) }
+priv fn shows_windows(s: yasb.runtime.State) -> bool { enabled(s, .Taskbar) || enabled(s, .WindowSwitcher) || enabled(s, .QuickLaunch) }
 
 /// An app's icon, kept like a window's. No window has the number it is kept under.
 priv fn app_icon(mut a: Apps, id: str, shortcut: str, path: str, bin: u32) -> str needs { yasb.win.Raw } {

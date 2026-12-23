@@ -6,6 +6,9 @@ import "Yasb/taskbar.js" as Taskbar
 import "Yasb/tray.js" as Tray
 import "Yasb/keys.js" as Keys
 import "Yasb/sha256.js" as Sha
+import "Yasb/quick/figures.js" as Figures
+import "Yasb/quick/files.js" as Files
+import "Yasb/quick/web.js" as Net
 
 Item {
     id: probe
@@ -335,6 +338,135 @@ Item {
         verify("a small picture", small.source.toString() === "file:///C:/my %23/1.png")
         wallpapers.toggleGallery()
     }
+    // Every provider of Quick Launch, with made-up answers from Windows
+    function quickChecks(widget) {
+        const search = service(widget, QuickLaunchSearch), settings = widget.settings
+        const answer = (id, rows) => Blood.state.quickAnswers = { count: id, items: [{ id, rows }] }
+        // Answers the newest question, and those it leads to
+        const settle = (...answers) => { for (const rows of answers) answer(QuickAnswers.asked, rows); search.refresh() }
+        const titles = () => search.rows.map(row => row.title)
+        const find = text => { search.search(text); return titles() }
+        for (const name of ["bookmarks", "calculator", "clipboardHistory", "binance", "currency", "devTools", "emoji", "hackerNews", "ipInfo", "killProcess", "portViewer", "windowsSettings",
+            "snippets", "ssh", "systemCommands", "unitConverter", "vscode", "webSearch", "windowSwitcher", "windowsTerminal", "worldClock", "wsl"]) settings[name].enabled = true
+        settings.bookmarks.prefix = "bm"
+        settings.bookmarks.options = { browser: "chrome" }
+        verify("26 providers", search.active.length === 26 && search.prefixes.length === 25)
+
+        verify("a recent app first", find("")[0] === "Beta" && search.results.count === 4)
+        const first = QuickAnswers.asked
+        answer(first - 1, [["a", "Alpha - Maker"]])
+        answer(first, [["Microsoft.Mouse", "Mouse", "Pointer speed"]])
+        verify("a search for apps", find("al")[0] === "Alpha" && search.prediction === "alpha" && search.results.get(0).description === "Alpha - Maker"
+            && search.results.get(0).icon.endsWith("My%20Icons/a.png"))
+        verify("the control panel", find("mou")[0] === "Mouse" && search.contextActions(0)[1].label === "Copy canonical name")
+        search.search("gam")
+        search.execute(0)
+        verify("what is run is remembered", find("")[0] === "Gamma" && QuickAnswers.kept.recent["Gamma::UWP::c!App"].count === 1)
+
+        const sums = { "= 2+3*4": "14", "= 2^3^2": "512", "= -7 % 3": "2", "= sqrt(144)/5": "2.4", "= 15% of 200": "30", "= 1,000+1": "1001", "= max(1, 2)": "2", "= round(2.5)": "2",
+            "= 2+": "2+", "= constructor(1)": "constructor(1)", "= 1/0": "1/0", "~ 10 kg to lb": "22.0462 Pounds", "~ 72 f to c": "22.2222 Celsius", "~ 1 gb to mb": "1,024 Megabytes" }
+        for (const sum in sums) verify(sum + " is " + find(sum)[0], titles()[0] === sums[sum])
+        search.host.held.binance = { at: Date.now(), value: { prices: { BTCUSDT: 50000 } } }
+        verify("coins", find("crypto 2k btc")[0] === "2000 BTC = 100,000,000.00 USDT")
+        QuickAnswers.kept.currency_rates = { rates: Figures.rates("<Cube currency='USD' rate='1.25'/><Cube currency='GBP' rate='0.5'/>"), timestamp: Date.now() / 1000 }
+        verify("money", find("$ 100 usd gbp")[0] === "£40 GBP" && find("$ 1 abc usd")[0] === "Unknown currency: ABC")
+
+        verify("a colour", JSON.stringify(find("c: tomato").slice(0, 5)) === JSON.stringify(["#FF6347", "rgb(255, 99, 71)", "hsl(9, 100%, 64%)", "hsv(9, 72%, 100%)", "hwb(9, 28%, 0%)"])
+            && titles().length === 20 && search.results.get(0).icon.startsWith("data:image/svg"))
+        for (const same of ["lab(53.23, 80.11, 67.22)", "oklch(0.628 0.2577 29.23)", "hsl(0, 100%, 50%)", "rgb(255 0 0)", "255,0,0", "#f00"]) verify(same, find("c: " + same)[0] === "#FF0000")
+        verify("an old notation with alpha", find("c: rgba(255,85,0,0.5)")[0] === "#FF550080" && titles()[1] === "rgba(255, 85, 0, 0.5)")
+        verify("contrast", find("c: contrast #fff vs #000")[0] === "21.00:1" && find("c: lighten red 20").length === 3 && find("c: mix red + blue").length === 7
+            && find("c: harmony red").length === 11 && find("c: blind red").length === 5 && find("c: nope")[0] === "Invalid color")
+        verify("emoji", find(": grinning face")[0] === "Grinning Face" && search.results.get(0).iconText === "😀")
+        search.search("tz ")
+        settle([["60"].concat(Array(80).fill("540"))])
+        verify("city times", titles().length === 1 && titles()[0].startsWith("Tokyo - ") && search.rows[0].description.includes("UTC+9 (8h ahead) - pinned"))
+
+        search.search("dev uuid 2")
+        settle([["0f".repeat(4096)]])
+        verify("UUIDs", titles().length === 2 && titles()[0] === "0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f")
+        verify("passwords", find("dev pw 20")[0].length === 20 && titles()[2] === "f".repeat(20))
+        verify("Base64", find("dev base64 é")[0] === "w6k=" && find("dev base64 w6k=")[1] === "é")
+        verify("a token", find("dev jwt a.eyJzdWIiOiJ4IiwiZXhwIjowfQ.b")[1] === "sub: x" && titles()[2] === "exp: 0 (1970-01-01 00:00:00 UTC)")
+        verify("addresses", find("dev url a b")[0] === "a%20b" && find("dev ts 2024-01-02")[3] === "Unix: 1704153600" && find("dev").length === 0)
+        verify("a list of tools", find("dev ").length === 8 && search.rows[1].query === "hash ")
+        const net = (typed, title) => verify(typed, find("ip " + typed).includes(title))
+        net("calc 192.168.1.77/26", "Host Range: 192.168.1.65 - 192.168.1.126")
+        net("calc 10.0.0.0/255.0.0.0", "Total Hosts: 16,777,214")
+        net("calc 2001:db8::/32", "Total Hosts: 79,228,162,514,264,337,593,543,950,336")
+        net("check 172.20.0.1", "Type: Private")
+        net("check fe80::1", "Expanded: fe80:0000:0000:0000:0000:0000:0000:0001")
+        net("check 192.168.1.1", "Integer: 3232235777")
+        net("check 300.1.1.1", "Invalid IP address")
+
+        search.search("/ report")
+        verify("files are awaited", search.loading)
+        settle([["disk", ""], ["C:\\Docs\\Report.pdf", "0", "2048", "0", "1700000000000"], ["C:\\report", "1", "0", "0", "0"]])
+        verify("files", titles().join() === "Report.pdf,report" && search.rows[0].description === "2.0 KB - C:\\Docs" && search.results.get(0).path === "C:\\Docs\\Report.pdf"
+            && search.preview(0).metadata[1] === "2.0 KB" && !search.preview(0).shown && search.contextActions(1).length === 2 && !search.loading)
+        search.search("bm ")
+        settle([[JSON.stringify({ roots: { bookmark_bar: { type: "folder", name: "Bar", children: [{ type: "url", name: "Blood", url: "https://blood.example" }] } } })]])
+        verify("bookmarks", titles()[0] === "Blood" && search.rows[0].description === "Chrome  •  Bar  •  https://blood.example" && find("bm zz")[0] === "No bookmarks matching zz")
+        search.search("vsc ")
+        settle([], [[JSON.stringify({ entries: [{ fileUri: "file:///c%3A/a/notes.md" }, { folderUri: "file:///c%3A/work/my%20app" }] })]])
+        verify("VS Code", titles().join() === "Folders & Workspaces,my app,Files,notes.md" && search.rows[1].description === "c:\\work\\my app" && find("vsc note")[0] === "notes.md")
+
+        search.search("; ")
+        verify("a form", search.preview(0).fields.length === 2)
+        search.previewAction(0, "save_snippet", { title: "Sign", content: "Hi\n{{date:%Y}}" })
+        verify("a snippet", find("; ")[0] === "Sign" && search.preview(0).text === "Hi\n{{date:%Y}}" && search.contextActions(0).length === 3)
+        search.runContextAction(0, "1")
+        verify("is edited", search.preview(0).kind === "edit" && search.preview(0).fields[0].value === "Sign")
+        search.runContextAction(0, "2")
+        verify("and deleted", titles().length === 1)
+        const config = "# mine\nHost web\n    HostName 10.0.0.1\n    User root\n    Port 22\n\nHost *\n    User any\n"
+        search.search("ssh ")
+        settle([[config]])
+        verify("SSH hosts", titles().join() === "web,Add new connection" && search.rows[0].description === "10.0.0.1 · user: root · port: 22")
+        verify("the SSH file", Files.rewritten(config, "web", { host: "www", hostname: "h" }) === "# mine\nHost www\n    HostName h\n\nHost *\n    User any\n"
+            && Files.rewritten("Host a\n", "", { host: "b" }) === "Host a\n\nHost b\n\n")
+        search.search("cb ")
+        settle([["success"], ["i1", "1700000000000", "Text, HTML Format", "text", " two\nwords ", "", "", ""], ["i2", "1700000000000", "Bitmap", "image", "data:image/png;base64,AA", "4", "5", "2048"]])
+        verify("the clipboard", titles().join() === "two words,Image - 4x5,Clear clipboard history" && search.preview(1).image_data.startsWith("data:") && search.contextActions(0).length === 2)
+
+        verify("windows", find("win sec")[0] === "Second" && find("win ").length === 3)
+        search.search("! chat")
+        settle([["1", "Chat.exe", "1048576"], ["2", "chat.exe", "1048576"], ["3", "csrss.exe", "5"]])
+        verify("processes", titles().join() === "Kill Chat.exe" && search.rows[0].description === "2 processes, 2.0 MB" && find("! csrss").length === 0)
+        search.search("pv 80")
+        settle([["TCP", "0.0.0.0:8080", "8080", "0.0.0.0:0", "0", "LISTENING", "9", "web.exe"], ["TCP", "10.0.0.2:80", "80", "1.1.1.1:443", "443", "ESTABLISHED", "9", "web.exe"], ["UDP", "0.0.0.0:53", "53", "*:*", "0", "", "4", "dns.exe"]])
+        verify("ports", titles().join() === "TCP 0.0.0.0:8080  (web.exe)" && find("pv kill 443")[0] === "Kill web.exe" && titles().length === 1 && find("pv dns").length === 1)
+        verify("system commands", find("> sleep")[0] === "Sleep" && find("> ").length === 8 && find("@ dark mode")[0] === "Colors")
+        verify("the web", find("? a b")[0] === 'Search Google for "a b"' && titles().length === 10)
+        search.search("wt ")
+        const asked = QuickAnswers.asked
+        for (const id of [asked - 1, asked]) { answer(id, []); answer(QuickAnswers.asked, []) }
+        answer(asked - 2, [['{ "profiles": { "list": [ {"guid": "{1}", "name": "Shell", "commandline": "sh.exe"}, {"guid": "{2}", "name": "No", "hidden": true}, ] } }']])
+        settle([["wt.exe", "0", "0"]])
+        verify("Windows Terminal", titles().join() === "Shell" && search.rows[0].description === "sh.exe")
+        search.search("wsl ")
+        verify("WSL is awaited", search.loading && titles()[0] === "Loading WSL distributions...")
+        settle([["0", ""]], [["0", "  NAME      STATE           VERSION\n* Ubuntu    Running         2\n  Debian    Stopped         2\n"]],
+            [["0", "Something in any language\n\nNAME            FRIENDLY NAME\nUbuntu          Ubuntu\nkali-linux      Kali Linux Rolling\n"]])
+        verify("WSL", titles().join() === "Installed Distributions,Ubuntu,Debian,Available Online,kali-linux" && search.rows[1].description === "Running · WSL2 · Default · Enter to Stop")
+        verify("topics", find("hn ").length === 8 && find("hn sho")[0] === "Show HN")
+        const story = Net.stories('<rss><item><title><![CDATA[A & B]]></title><description><![CDATA[<p>Points: 12</p><p># Comments: 3</p>]]></description><link>https://a.example/?x=1&amp;y=2</link><dc:creator>sam</dc:creator></item></rss>')
+        verify("a story", story[0].title === "A & B" && story[0].points === 12 && story[0].comments === 3 && story[0].link === "https://a.example/?x=1&y=2" && story[0].creator === "sam")
+        search.search("gh ")
+        settle([["0", "%YASB_GITHUB_TOKEN%\r\n"]])
+        verify("GitHub", titles()[0] === "Sign in to GitHub")
+
+        search.deactivate()
+        verify("closed", search.results.count === 0 && !search.open)
+        const lens = { x: 0, y: 0, width: 100, height: 100 }
+        search.excludeFromCapture(lens)
+        search.colorsAround(5, 5, 1)
+        answer(QuickAnswers.asked, [["#010203"]])
+        verify("the picker", lens.pixels[0] === "#010203" && lens.title.startsWith("YASB"))
+        settings.homePage = true
+        widget.toggle()
+        verify("a home page", search.results.count === 25 && search.results.get(0).title === "bm")
+    }
     function exercise() {
         const cpu = bar.leftSlot.content.children[0].item
         const custom = bar.centerSlot.content.children[0].item
@@ -400,6 +532,7 @@ Item {
         obsChecks(obs)
         connectChecks(Array.from(widgets).slice(26, 29).map(slot => slot.item))
         upkeepChecks(Array.from(widgets).slice(29, 33).map(slot => slot.item))
+        quickChecks(widgets[33].item)
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

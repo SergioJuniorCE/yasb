@@ -49,8 +49,8 @@ priv fn parse_visual(text: str, now: u64) -> Visual fails { std.json.Bad } {
 }
 
 /// How long the bar may rest until the next frame.
-priv fn rest(v: Visuals) -> i32 {
-    let shortest = 100u64
+priv fn rest(v: Visuals, quick: Quick, now: u64) -> i32 {
+    let shortest = if now < quick.soon { 10u64 } else { 100u64 }
     for x in v.all {
         if x.running && (x.playing || x.moving) && x.frame / 1_000_000 < shortest { shortest = if x.frame > 5_000_000 { x.frame / 1_000_000 } else { 5 } }
     }

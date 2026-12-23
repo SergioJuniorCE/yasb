@@ -1,0 +1,34 @@
+/// Quick Launch's questions to the C++ helper, and their answers.
+namespace yasb.win
+
+/// The answer's number, in a row of its own, and then its rows.
+pub fn answer_json(rows: Vec<Vec<str>>) -> str {
+    if rows.is_empty() || rows[0].len() != 1 { return "" }
+    let out: Vec<str> = []
+    for i in 1..rows.len() { out.push("[${std.text.join([yasb.quoted(f) for f in rows[i]], ",")}]") }
+    "{\"id\":${number(rows[0], 0)},\"rows\":[${std.text.join(out, ",")}]}"
+}
+/// Its number, what is asked and with what: `7 files disk…`
+pub struct Question { pub id: u32, pub what: str, pub with: str }
+pub fn question(text: str) -> Option<Question> {
+    let first = (try std.text.split_once(text, " ")).ok() ?? return .None
+    let id = (try std.num.parse_i64(first.before)).ok() ?? return .None
+    let second = (try std.text.split_once(first.after, " ")).ok() ?? return .None
+    if id < 1 || id > 0x7FFF_FFFF || second.before.is_empty() { return .None }
+    .Some(Question { id: id.to_u32(), what: second.before.clone(), with: second.after.clone() })
+}
+pub fn ask(q: Question) needs { Raw } { if std.os.target() is .Windows { Raw.quick_ask(q.id, wide(q.what), wide(q.with)) } }
+pub fn quick_answer() -> str needs { Raw } {
+    if !(std.os.target() is .Windows) { return "" }
+    let cap: u32 = 65536
+    let data = bytes(cap.to_u64())
+    let size = Raw.quick_answer(mut data, cap)
+    if size > cap {
+        // It waits for the room it needs
+        cap = size
+        data = bytes(cap.to_u64())
+        size = Raw.quick_answer(mut data, cap)
+    }
+    if size == 0 || size > cap { return "" }
+    answer_json(received(data, size))
+}

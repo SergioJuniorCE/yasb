@@ -24,6 +24,7 @@ priv struct Apps {
     levels: Visuals = Visuals {}
     logitech: str = ""
     walls: Walls = Walls {}
+    quick: Quick = Quick {}
 }
 
 priv fn apps_at(home: str) -> Apps needs { std.sys.Env } {
@@ -98,7 +99,7 @@ priv fn publish_token(a: Apps) needs { yasb.win.Raw, qt.Host, std.sys.Fs } {
 
 priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
     if reload {
-        if enabled(s, .Github) { publish_token(a) }
+        if enabled(s, .Github) || enabled(s, .QuickLaunch) { publish_token(a) }
         if enabled(s, .PowerMenu) { let _ = qt.json("user", yasb.win.user_json(yasb.win.user_rows())) }
         publish_monitors(s)
     }
@@ -106,6 +107,7 @@ priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: b
     publish_shell(mut a.shell, vault, s, now, reload)
     publish_launch(mut a.launch, vault, mut s, reload)
     publish_connect(mut a.connect, s, reload)
+    if reload && enabled(s, .QuickLaunch) { publish_kept(vault) }
     publish_walls(mut a.walls, now)
     publish_updates(mut a.updates, vault, s, now, reload)
     if enabled(s, .Taskbar) {
@@ -116,7 +118,7 @@ priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: b
     if reload || now >= a.due {
         a.due = now + 500
         a.round += 1
-        if enabled(s, .WindowSwitcher) || enabled(s, .GlazewmWorkspaces) || enabled(s, .KomorebiWorkspaces) || enabled(s, .Taskbar) { publish_windows(mut a, enabled(s, .Taskbar)) }
+        if enabled(s, .WindowSwitcher) || enabled(s, .GlazewmWorkspaces) || enabled(s, .KomorebiWorkspaces) || shows_windows(s) { publish_windows(mut a, enabled(s, .Taskbar)) }
         if enabled(s, .Taskbar) { publish_taskbar(mut a, mut s.log, now) }
         if enabled(s, .Media) { publish_media(mut a) }
         if enabled(s, .Logitech) { publish("logitech", mut a.logitech, yasb.win.logitech_json(yasb.win.logitech_rows())) }
@@ -156,13 +158,13 @@ priv fn app_event(mut a: Apps, mut s: yasb.runtime.State, message: str, now: u64
     let vault = a.vault.clone()
     if shell_event(mut a.shell, vault, mut s, message) || launch_event(mut a.launch, vault, mut s, message) || connect_event(mut a.connect, s, message)
         || updates_event(mut a.updates, vault, mut s, message, now) || levels_event(mut a.levels, message, now)
-        || walls_event(mut a.walls, vault, s, message, now) { return true }
+        || quick_event(mut a.quick, vault, mut s, message, now) || walls_event(mut a.walls, vault, s, message, now) { return true }
     let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
     let rest = cmd.after.clone()
     if taskbar_event(mut a, mut s, cmd.before, rest, now) { return true }
     match cmd.before {
         "power" => {
-            if enabled(s, .PowerMenu) {
+            if enabled(s, .PowerMenu) || enabled(s, .QuickLaunch) {
                 if yasb.win.power_action(rest) is .Some(n) {
                     let ok = yasb.win.run_power(n)
                     if !ok { s.log.say("Windows refused the power action $rest") }
@@ -192,7 +194,7 @@ priv fn app_event(mut a: Apps, mut s: yasb.runtime.State, message: str, now: u64
             }
         }
         "github-token" => {
-            if enabled(s, .Github) {
+            if enabled(s, .Github) || enabled(s, .QuickLaunch) {
                 qt.text("githubToken", rest)
                 if !save_token(a, rest) { s.log.say("Could not save the GitHub sign-in. It lasts until YASB closes") }
             }

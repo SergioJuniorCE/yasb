@@ -1,0 +1,60 @@
+/// Quick Launch: what it asks of Windows, and what it keeps.
+namespace yasb.qml
+
+priv struct Quick {
+    count: u64 = 0
+    /// Until when answers may still come
+    until: u64 = 0
+    /// Until when the loop looks often, as somebody waits for one
+    soon: u64 = 0
+}
+
+/// Those it may save. Each starts from YASB 3's file, which is only read.
+priv const KEPT: Vec<str> = ["recent", "snippets", "world_clock_pins", "emoji_pins", "currency_rates", "hacker_news"]
+
+priv fn publish_kept(vault: str) needs { qt.Host, std.sys.Fs, std.sys.Env } {
+    let theirs = match std.sys.Env.var("LOCALAPPDATA") { .Some(d) => "$d/YASB/services/quick_launch", .None => "" }
+    let out: Vec<str> = []
+    for name in KEPT {
+        let ours: Option<str> = if vault.is_empty() { .None } else { yasb.home.read_file("$vault/quick/$name.json") }
+        let text = if ours is .Some(t) { t.clone() } else if theirs.is_empty() { "null" } else { yasb.home.read_file("$theirs/$name.json") ?? "null" }
+        if !(try std.json.Value.parse(text)).is_ok() { text = "null" }
+        out.push("\"$name\":$text")
+    }
+    let _ = qt.json("quickKept", "{${std.text.join(out, ",")}}")
+}
+
+priv fn publish_answers(mut v: Quick, now: u64) needs { yasb.win.Raw, qt.Host } {
+    if now >= v.until { return }
+    let all: Vec<str> = []
+    for _ in 0..50u64 {
+        let one = yasb.win.quick_answer()
+        if one.is_empty() { break }
+        all.push(move one)
+    }
+    if all.is_empty() { return }
+    v.count += 1
+    let _ = qt.json("quickAnswers", "{\"count\":${v.count},\"items\":[${std.text.join(all, ",")}]}")
+}
+
+/// Whether the message was one of these.
+priv fn quick_event(mut v: Quick, vault: str, mut s: yasb.runtime.State, message: str, now: u64) -> bool needs { yasb.win.Raw, std.sys.Fs } {
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    match cmd.before {
+        "quick-ask" => {
+            if enabled(s, .QuickLaunch) { if yasb.win.question(cmd.after) is .Some(q) { yasb.win.ask(q); v.until = now + 180000; v.soon = now + 1500 } }
+        }
+        "quick-save" => {
+            let part = (try std.text.split_once(cmd.after, " ")).ok() ?? return true
+            let name = part.before.clone()
+            let known = false
+            for k in KEPT { if k == name { known = true } }
+            if !known || vault.is_empty() || !(try std.json.Value.parse(part.after)).is_ok() { return true }
+            if !(try std.sys.Fs.make_dir_all("$vault/quick")).is_ok() || !(try std.sys.Fs.write_atomic("$vault/quick/$name.json", std.bytes.of_str(part.after))).is_ok() {
+                s.log.say("Could not save Quick Launch's $name")
+            }
+        }
+        _ => return false
+    }
+    true
+}

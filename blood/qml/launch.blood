@@ -18,7 +18,7 @@ priv fn publish_launchpad(vault: str) needs { qt.Host, std.sys.Fs, std.sys.Env }
 }
 
 priv fn publish_launch(mut v: Launch, vault: str, mut s: yasb.runtime.State, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
-    if enabled(s, .Launchpad) {
+    if enabled(s, .Launchpad) || enabled(s, .QuickLaunch) {
         if reload { publish_launchpad(vault) }
         let reads = yasb.win.start_reads()
         if reads != v.reads {
@@ -55,7 +55,7 @@ priv fn launch_event(mut v: Launch, vault: str, mut s: yasb.runtime.State, messa
         "start-run" => {
             let part = (try std.text.split_once(rest, " ")).ok() ?? return true
             let n = (try std.num.parse_u64(part.before)).ok() ?? return true
-            if enabled(s, .Launchpad) && n <= 3 { yasb.win.start_run(n.to_u32(), part.after) }
+            if (enabled(s, .Launchpad) || enabled(s, .QuickLaunch)) && n <= 3 { yasb.win.start_run(n.to_u32(), part.after) }
         }
         "launchpad-save" => {
             if !vault.is_empty() && (try std.json.Value.parse(rest)).is_ok() {
