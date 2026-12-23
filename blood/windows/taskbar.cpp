@@ -132,7 +132,8 @@ ComPtr<IShellItem> appItem(const wstring& aumid) {
 }
 ComPtr<IShellItem> pathItem(const wstring& path) {
     ComPtr<IShellItem> item;
-    SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item));
+    // The shell takes an empty path for the desktop
+    if (!path.empty()) SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item));
     return item;
 }
 wstring description(const wstring& path) {
