@@ -1,6 +1,6 @@
 // What Quick Launch asks of Windows. Each question gets its rows later, as nothing here may hold up the bar.
+#include <winsock2.h> // before windows.h
 #include "worker.h"
-#include <winsock2.h>
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <bcrypt.h>
