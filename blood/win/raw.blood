@@ -13,6 +13,20 @@ pub fn address(h: Option<Handle>) -> u64 { match h { .Some(x) => x.addr, .None =
 
 pub shareable extern service Raw {
     @target(os = "windows")
+    fn wallpapers_scan(@ptr folders: [u16], @ptr cache: [u16]) = "yasb_wallpapers_scan";
+    @target(os = "windows")
+    fn wallpapers(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_wallpapers";
+    @target(os = "windows")
+    fn wallpaper_images(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_wallpaper_images";
+    @target(os = "windows")
+    fn wallpaper_set(@ptr path: [u16], screen: i32, @ptr transition: [u16], ms: u32) -> u32 = "yasb_wallpaper_set";
+    @target(os = "windows")
+    fn wallpaper_small(@ptr path: [u16], w: u32, h: u32, @ptr folder: [u16]) = "yasb_wallpaper_small";
+    @target(os = "windows")
+    fn wallpaper_made(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_wallpaper_made";
+    @target(os = "windows")
+    fn run_hidden(@ptr command: [u16]) = "yasb_run_hidden";
+    @target(os = "windows")
     fn logitech(@ptr mut out: [u8], cap: u32) -> u32 = "yasb_logitech";
     @target(os = "windows")
     fn logitech_refresh() = "yasb_logitech_refresh";

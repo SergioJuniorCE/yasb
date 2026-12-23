@@ -17,6 +17,8 @@ Package {
             "yasb_network", "yasb_wifi", "yasb_wifi_do", "yasb_bluetooth", "yasb_bluetooth_do",
             "yasb_notification_changes", "yasb_notifications", "yasb_notification_do",
             "yasb_updates_check", "yasb_updates", "yasb_updates_run", "yasb_loopback_open", "yasb_loopback_close", "yasb_loopback", "yasb_logitech", "yasb_logitech_refresh",
+            "yasb_wallpapers_scan", "yasb_wallpapers", "yasb_wallpaper_images", "yasb_wallpaper_set", "yasb_wallpaper_small",
+            "yasb_wallpaper_made", "yasb_run_hidden",
             "IsWindowEnabled", "GetAncestor", "GetPropW",
             "GetTickCount64", "IsIconic", "ShowWindow", "SetForegroundWindow", "GetLastActivePopup",
             "GetIpAddrTable", "GetLogicalDrives", "GetDriveTypeW", "GetVolumeInformationW", "GetKeyboardLayoutList",

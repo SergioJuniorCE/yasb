@@ -298,7 +298,7 @@ Item {
         notifications.togglePopup()
     }
     function upkeepChecks(widgets) {
-        const [updates, visualizer, logitech] = widgets
+        const [updates, visualizer, logitech, wallpapers] = widgets
         const found = service(updates, AvailableUpdates)
         verify("updates", found.count === 3 && found.restartRequired && updates.shown && updates.bySource.winget === 2)
         verify("when they were checked", found.checked.getTime() === 1700000100000 && isNaN(found.sources[2].checked) && !found.sources[2].installed)
@@ -319,6 +319,21 @@ Item {
         monitor.refresh()
         Blood.state.logitech = { refreshed: 1, devices: [] }
         verify("its refresh", monitor.loading && monitor.devices.count === 0)
+        const library = service(wallpapers, WallpaperLibrary)
+        let told = ""
+        library.wallpaperSet.connect(path => told = path)
+        wallpapers.toggleGallery()
+        verify("looking for wallpapers", library.scanning && wallpapers.opened !== null)
+        Blood.state.wallpaperImages = ["C:\\w\\one.png", "C:\\w\\Two.a.jpg"]
+        Blood.state.wallpapers = { scans: 1, sets: 0, screens: 1, playing: false, current: { "65537": "c:\\w\\two.a.jpg" } }
+        verify("wallpapers", !library.scanning && library.images[1].name === "Two.a" && library.currentIndex("Test") === 1 && library.currentIndex("Other") === -1)
+        verify("setting one", library.setWallpaper("C:\\w\\one.png"))
+        Blood.state.wallpapers = { scans: 1, sets: 1, screens: 1, path: "C:\\w\\one.png", current: {} }
+        verify("it is set", told === "C:\\w\\one.png")
+        const small = Qt.createQmlObject("import Yasb\nWallpaperThumbnail { path: 'a'; size: Qt.size(4, 5) }", wallpapers)
+        Blood.state.wallpaperMade = { count: 1, items: [{ path: "a", width: 4, height: 5, file: "C:\\my #\\1.png" }] }
+        verify("a small picture", small.source.toString() === "file:///C:/my %23/1.png")
+        wallpapers.toggleGallery()
     }
     function exercise() {
         const cpu = bar.leftSlot.content.children[0].item
@@ -384,7 +399,7 @@ Item {
         komorebiChecks(komorebi)
         obsChecks(obs)
         connectChecks(Array.from(widgets).slice(26, 29).map(slot => slot.item))
-        upkeepChecks(Array.from(widgets).slice(29, 32).map(slot => slot.item))
+        upkeepChecks(Array.from(widgets).slice(29, 33).map(slot => slot.item))
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     Timer {

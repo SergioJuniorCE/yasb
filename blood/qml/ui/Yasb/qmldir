@@ -55,3 +55,7 @@ AvailableUpdates 1.0 AvailableUpdates.qml
 singleton LevelCount 1.0 LevelCount.qml
 AudioLevels 1.0 AudioLevels.qml
 LogitechMonitor 1.0 LogitechMonitor.qml
+singleton WallpaperCount 1.0 WallpaperCount.qml
+WallpaperLibrary 1.0 WallpaperLibrary.qml
+WallpaperThumbnail 1.0 WallpaperThumbnail.qml
+Process 1.0 Process.qml

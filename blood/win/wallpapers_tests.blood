@@ -1,0 +1,14 @@
+namespace yasb.win
+
+test "wallpapers and where they are" {
+    let j = wallpapers_json(records("0\u{1f}1\u{1f}3\u{1f}2\u{1f}C:\\a \"b\".png\u{1f}2\u{1f}\u{1e}65537\u{1f}C:\\x.jpg\u{1f}\u{1e}7\u{1f}\u{1f}\u{1e}"))
+    assert j == "{\"scanning\":false,\"playing\":true,\"scans\":3,\"sets\":2,\"path\":\"C:\\\\a \\\"b\\\".png\",\"screens\":2,\"current\":{\"65537\":\"C:\\\\x.jpg\",\"7\":\"\"}}"
+    assert paths_json(records("a\u{1f}\u{1e}b\u{1f}\u{1e}")) == "[\"a\",\"b\"]" && wallpapers_json([]) == "{}"
+    assert made_json(records("a\u{1f}10\u{1f}20\u{1f}f.png\u{1f}\u{1e}"), 4) == "{\"count\":4,\"items\":[{\"path\":\"a\",\"width\":10,\"height\":20,\"file\":\"f.png\"}]}"
+}
+
+test "an order for a wallpaper" {
+    let .Some(o) = wallpaper_order("{\"path\":\"C:\\\\a.png\",\"transition\":\"dive\",\"duration\":99999999,\"screen\":1}") else { assert false; return }
+    assert o.path == "C:\\a.png" && o.transition == "dive" && o.duration == 60000 && o.screen == 1
+    assert wallpaper_order("{}") is .None && wallpaper_order("x") is .None
+}

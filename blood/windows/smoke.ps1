@@ -131,6 +131,21 @@ bars:
         $number = 4
         $helpers = @()
         if ($Player) { $helpers = @('--window', '--play', '--tray' | ForEach-Object { Start-Process $Player -ArgumentList $_ -PassThru }); Start-Sleep 2 }
+        $folder = "$env:YASB_CONFIG_HOME/walls".Replace('\', '/')
+        New-Item -ItemType Directory -Force $folder | Out-Null
+        foreach ($i in 0..8) {
+            $picture = [Drawing.Bitmap]::new(960, 540)
+            $on = [Drawing.Graphics]::FromImage($picture)
+            $on.Clear([Drawing.Color]::FromArgb(40 + 20 * $i, 200 - 18 * $i, 160))
+            $on.FillEllipse([Drawing.Brushes]::White, 80 * $i, 150, 240, 240)
+            $picture.Save("$folder/$i.png")
+        }
+        # The gallery has no title, and is in front
+        function Popup {
+            if ($example.title) { return [Native.Win]::FindWindowW([NullString]::Value, $example.title) }
+            $front = [Native.Win]::GetForegroundWindow()
+            if ($front -ne (Bar $number)) { $front } else { [IntPtr]::Zero }
+        }
         foreach ($example in @(
             @{ widget = "Clock"; title = "Calendar" }
             @{ widget = "Disk"; title = "Disk" }
@@ -149,6 +164,7 @@ bars:
             @{ widget = "Notifications"; title = "Notifications"; wait = 2 }
             @{ widget = "Updates"; title = "Updates"; set = "hideWhenNone: false"; wait = 25 }
             @{ widget = "Logitech"; title = "Logitech"; set = "icon: `"\ue962`""; wait = 1 }
+            @{ widget = "Wallpapers"; set = "folders: [`"$folder`"]"; press = "{ESC}"; wait = 4 }
             @{ widget = "Launchpad"; title = "Launchpad"; press = "{ESC}"; wait = 4 }
             # Only Escape is ever pressed in the power menu
             @{ widget = "PowerMenu"; title = "Power Menu"; press = "{ESC}" }
@@ -179,7 +195,7 @@ bars:
             [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
             [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
             Wait-For "$widget opens its popup" {
-                $popup = [Native.Win]::FindWindowW([NullString]::Value, $example.title)
+                $popup = (Popup)
                 $ownerId = [uint32] 0
                 [Native.Win]::GetWindowThreadProcessId($popup, [ref] $ownerId) | Out-Null
                 $ownerId -eq $bar.Id -and [Native.Win]::IsWindowVisible($popup)
@@ -189,8 +205,9 @@ bars:
             Shot $widget
             if ($example.press) {
                 [Windows.Forms.SendKeys]::SendWait($example.press)
-                Wait-For "$widget closes" { [Native.Win]::FindWindowW([NullString]::Value, $example.title) -eq 0 -or
-                    -not [Native.Win]::IsWindowVisible([Native.Win]::FindWindowW([NullString]::Value, $example.title)) }
+                Wait-For "$widget closes" { (Popup) -eq 0 -or
+                    -not [Native.Win]::IsWindowVisible((Popup)) -or
+                    (-not $example.title -and $popup -ne (Popup)) }
             }
             if ($example.switches) {
                 Wait-For 'another window is in front' {

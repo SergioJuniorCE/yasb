@@ -1,0 +1,57 @@
+/// The wallpapers in people's folders, from the C++ helper.
+namespace yasb.win
+
+pub fn wallpapers_json(rows: Vec<Vec<str>>) -> str {
+    if rows.is_empty() || rows[0].len() != 6 { return "{}" }
+    let s = rows[0]
+    let shown: Vec<str> = []
+    for i in 1..rows.len() { if rows[i].len() == 2 { shown.push("\"${number(rows[i], 0)}\":${yasb.quoted(rows[i][1])}") } }
+    "{\"scanning\":${yes(s, 0)},\"playing\":${yes(s, 1)},\"scans\":${number(s, 2)},\"sets\":${number(s, 3)},\"path\":${yasb.quoted(s[4])},\"screens\":${number(s, 5)},\"current\":{${std.text.join(shown, ",")}}}"
+}
+pub fn wallpaper_scans(rows: Vec<Vec<str>>) -> i64 { if rows.is_empty() { 0 } else { number(rows[0], 2) } }
+/// Text in the first field of each.
+pub fn paths_json(rows: Vec<Vec<str>>) -> str { "[${std.text.join([yasb.quoted(r[0]) for r in rows if r.len() == 1], ",")}]" }
+pub fn made_json(rows: Vec<Vec<str>>, count: u64) -> str {
+    let out: Vec<str> = []
+    for r in rows { if r.len() == 4 { out.push("{\"path\":${yasb.quoted(r[0])},\"width\":${number(r, 1)},\"height\":${number(r, 2)},\"file\":${yasb.quoted(r[3])}}") } }
+    "{\"count\":$count,\"items\":[${std.text.join(out, ",")}]}"
+}
+
+pub struct WallpaperOrder { pub path: str, pub screen: i32, pub transition: str, pub duration: u32, pub width: u32, pub height: u32 }
+priv fn parse_wallpaper(text: str) -> WallpaperOrder fails { std.json.Bad } {
+    let c = std.json.Cursor.new(std.bytes.of_str(text))
+    WallpaperOrder {
+        path: c.str_or("path", "")?, screen: small(c.i64_or("screen", -1)?, -1, 64).to_i32(), transition: c.str_or("transition", "")?
+        duration: small(c.i64_or("duration", 0)?, 0, 60000).to_u32(), width: small(c.i64_or("width", 0)?, 0, 4096).to_u32(), height: small(c.i64_or("height", 0)?, 0, 4096).to_u32()
+    }
+}
+priv fn small(n: i64, low: i64, high: i64) -> i64 { if n < low { low } else if n > high { high } else { n } }
+pub fn wallpaper_order(text: str) -> Option<WallpaperOrder> {
+    let o = (try parse_wallpaper(text)).ok() ?? return .None
+    if o.path.is_empty() { .None } else { .Some(o) }
+}
+
+pub fn scan_wallpapers(folders: str, cache: str) needs { Raw } { if std.os.target() is .Windows { Raw.wallpapers_scan(wide(folders), wide(cache)) } }
+pub fn wallpaper_rows() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(65536)
+    let size = Raw.wallpapers(mut data, 65536)
+    received(data, size)
+}
+pub fn wallpaper_images() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(6291456)
+    let size = Raw.wallpaper_images(mut data, 6291456)
+    received(data, size)
+}
+pub fn wallpapers_made() -> Vec<Vec<str>> needs { Raw } {
+    if !(std.os.target() is .Windows) { return [] }
+    let data = bytes(131072)
+    let size = Raw.wallpaper_made(mut data, 131072)
+    received(data, size)
+}
+pub fn set_wallpaper(o: WallpaperOrder) -> bool needs { Raw } {
+    if std.os.target() is .Windows { Raw.wallpaper_set(wide(o.path), o.screen, wide(o.transition), o.duration) != 0 } else { false }
+}
+pub fn make_small(o: WallpaperOrder, folder: str) needs { Raw } { if std.os.target() is .Windows { Raw.wallpaper_small(wide(o.path), o.width, o.height, wide(folder)) } }
+pub fn run_hidden(command: str) needs { Raw } { if std.os.target() is .Windows { Raw.run_hidden(wide(command)) } }

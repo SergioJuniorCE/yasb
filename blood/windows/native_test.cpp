@@ -2,6 +2,7 @@
 // --window as an ordinary window, and with --tray as a notification icon.
 #include "common.h"
 #include "hidpp_test.h"
+#include "wallpaper_layout.h"
 #include <shellapi.h>
 #include <systemmediatransportcontrolsinterop.h>
 #include <winrt/Windows.Foundation.h>
@@ -53,6 +54,13 @@ void yasb_loopback_close(unsigned);
 void yasb_loopback(unsigned, int*, unsigned);
 unsigned yasb_logitech(char*, unsigned);
 void yasb_logitech_refresh();
+void yasb_wallpapers_scan(PCWSTR, PCWSTR);
+unsigned yasb_wallpapers(char*, unsigned);
+unsigned yasb_wallpaper_images(char*, unsigned);
+unsigned yasb_wallpaper_set(PCWSTR, int, PCWSTR, unsigned);
+void yasb_wallpaper_small(PCWSTR, unsigned, unsigned, PCWSTR);
+unsigned yasb_wallpaper_made(char*, unsigned);
+void yasb_run_hidden(PCWSTR);
 unsigned yasb_start_apps(char*, unsigned);
 unsigned yasb_start_run(unsigned, PCWSTR);
 void yasb_hotkeys(const unsigned*, unsigned);
@@ -401,6 +409,49 @@ int wmain(int argc, wchar_t** argv) {
     std::printf("sound: %d at %d, %d samples\n", sound[0], sound[1], sound[2]);
     yasb_loopback_close(0);
     yasb_loopback_close(1);
+
+    if (const char* wrong = wallpaper::check()) expect(false, wrong);
+    const auto walls = own().parent_path() / L"walls";
+    std::filesystem::remove_all(walls);
+    std::filesystem::create_directories(walls / L"more");
+    const auto draw = [](const std::filesystem::path& to, int w, int h, unsigned color) {
+        BITMAPFILEHEADER file{0x4d42, DWORD(54 + w * h * 4), 0, 0, 54};
+        BITMAPINFOHEADER info{40, w, h, 1, 32, BI_RGB};
+        std::ofstream out(to, std::ios::binary);
+        out.write(reinterpret_cast<char*>(&file), sizeof file).write(reinterpret_cast<char*>(&info), sizeof info);
+        for (int i = 0; i < w * h; ++i) out.write(reinterpret_cast<char*>(&color), 4);
+    };
+    draw(walls / L"one.bmp", 640, 360, 0xff3060c0);
+    draw(walls / L"more" / L"two.bmp", 300, 500, 0xffc06030);
+    std::ofstream(walls / L"not.txt") << "no";
+    const auto small = own().parent_path() / L"small";
+    std::filesystem::remove_all(small);
+    yasb_wallpapers_scan(walls.c_str(), small.c_str());
+    expect(waitFor([&] { return read(yasb_wallpapers).starts_with("0\x1f" "0\x1f" "1\x1f"); }), "wallpapers are looked for");
+    const std::string images = read(yasb_wallpaper_images);
+    expect(images.find("one.bmp\x1f") != std::string::npos && images.find("two.bmp\x1f") != std::string::npos && images.find("not.txt") == std::string::npos, "and found");
+    yasb_wallpaper_small((walls / L"one.bmp").c_str(), 200, 112, small.c_str());
+    std::string made;
+    expect(waitFor([&] { made += read(yasb_wallpaper_made); return !made.empty(); }), "a small picture is made");
+    std::printf("%s\n", made.c_str());
+    expect(made.find("\x1f" "200\x1f" "112\x1f\x1f") == std::string::npos && !std::filesystem::is_empty(small), "and kept");
+    for (const wchar_t* transition : {L"", L"circle", L"dive"}) {
+        const bool first = !*transition;
+        const auto path = first ? walls / L"one.bmp" : *transition == L'c' ? walls / L"more" / L"two.bmp" : walls / L"one.bmp";
+        expect(yasb_wallpaper_set(path.c_str(), -1, transition, 400) == 1, "a wallpaper is taken");
+        const std::string now = winrt::to_string(path.wstring());
+        const bool set = waitFor([&] { const auto s = read(yasb_wallpapers); return s.starts_with("0\x1f" "0\x1f") && s.find("\x1f" + now + "\x1f") != std::string::npos; });
+        std::printf("%s\n", read(yasb_wallpapers).c_str());
+        expect(set, "and set");
+        wchar_t shown[MAX_PATH]{};
+        SystemParametersInfoW(SPI_GETDESKWALLPAPER, MAX_PATH, shown, 0);
+        std::wprintf(L"shown: %s\n", shown);
+    }
+    expect(yasb_wallpaper_set(L"C:\\none.png", -1, L"", 0) == 0, "one that isn't there is not");
+    const auto told = own().replace_filename(L"told me.txt");
+    std::filesystem::remove(told);
+    yasb_run_hidden((L"echo hi> \"" + told.wstring() + L"\"").c_str());
+    expect(waitFor([&] { return std::filesystem::exists(told); }), "a command runs");
 
     const auto shims = own().parent_path() / L"scoop" / L"shims";
     std::filesystem::create_directories(shims);

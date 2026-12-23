@@ -1,0 +1,42 @@
+/// The wallpaper gallery, and commands widgets run.
+namespace yasb.qml
+
+priv struct Walls {
+    sent: str = ""
+    scans: i64 = 0
+    made: u64 = 0
+    due: u64 = 0
+    /// While a scan, a transition or small pictures may be on their way
+    until: u64 = 0
+}
+
+priv fn publish_walls(mut v: Walls, now: u64) needs { yasb.win.Raw, qt.Host } {
+    if now > v.until || now < v.due { return }
+    v.due = now + 100
+    let rows = yasb.win.wallpaper_rows()
+    let scans = yasb.win.wallpaper_scans(rows)
+    // The pictures before the count, which tells that they are there
+    if scans != v.scans { v.scans = scans; let _ = qt.json("wallpaperImages", yasb.win.paths_json(yasb.win.wallpaper_images())) }
+    publish("wallpapers", mut v.sent, yasb.win.wallpapers_json(rows))
+    let made = yasb.win.wallpapers_made()
+    if !made.is_empty() { v.made += 1; let _ = qt.json("wallpaperMade", yasb.win.made_json(made, v.made)) }
+}
+
+/// Whether the message was one of these.
+priv fn walls_event(mut v: Walls, vault: str, s: yasb.runtime.State, message: str, now: u64) -> bool needs { yasb.win.Raw } {
+    let cmd = (try std.text.split_once(message, " ")).ok() ?? return false
+    let rest = cmd.after.clone()
+    let small = if vault.is_empty() { "" } else { "${vault.replace("/", "\\")}\\wallpapers" }
+    match cmd.before {
+        "run" => yasb.win.run_hidden(rest)
+        "wallpapers-scan" => { if enabled(s, .Wallpapers) { yasb.win.scan_wallpapers(rest, small); v.until = now + 300000 } }
+        "wallpaper-set" => {
+            if enabled(s, .Wallpapers) { if yasb.win.wallpaper_order(rest) is .Some(o) { let _ = yasb.win.set_wallpaper(o); v.until = now + 300000; v.due = 0 } }
+        }
+        "wallpaper-small" => {
+            if enabled(s, .Wallpapers) && !small.is_empty() { if yasb.win.wallpaper_order(rest) is .Some(o) { yasb.win.make_small(o, small); v.until = now + 300000 } }
+        }
+        _ => return false
+    }
+    true
+}

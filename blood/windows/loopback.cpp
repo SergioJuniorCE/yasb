@@ -1,8 +1,9 @@
 // The sound an output device plays, for the visualizer. A thread for each device keeps the newest samples.
 #include "worker.h"
 #include <audioclient.h>
-#include <functiondiscoverykeys_devpkey.h>
 #include <mmdeviceapi.h>
+// After it, as it needs its macros
+#include <functiondiscoverykeys_devpkey.h>
 #include <algorithm>
 #include <cmath>
 #include <memory>

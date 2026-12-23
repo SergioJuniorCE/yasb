@@ -10,7 +10,7 @@ foreach(folder Themes Widgets/Cpu Widgets/Memory Widgets/PowerPlan Widgets/Volum
                Widgets/Gpu Widgets/Media Widgets/Weather Widgets/Github Widgets/ServerMonitor Widgets/GlazewmWorkspaces
                Widgets/PowerMenu Widgets/WindowSwitcher Widgets/Taskbar Widgets/Systray Widgets/WindowsDesktops Widgets/Brightness
                Widgets/Dnd Widgets/Launchpad Widgets/KomorebiWorkspaces Widgets/Obs
-               Widgets/Network Widgets/Bluetooth Widgets/Notifications Widgets/Updates Widgets/AudioVisualizer Widgets/Logitech)
+               Widgets/Network Widgets/Bluetooth Widgets/Notifications Widgets/Updates Widgets/AudioVisualizer Widgets/Logitech Widgets/Wallpapers)
     file(COPY "${source}/${folder}/" DESTINATION "${DEST}/Yasb/${folder}")
     if(folder MATCHES "^Widgets/(.+)")
         file(APPEND "${DEST}/Yasb/Widgets/qmldir" "${CMAKE_MATCH_1} 1.0 ${CMAKE_MATCH_1}/${CMAKE_MATCH_1}.qml\n")
