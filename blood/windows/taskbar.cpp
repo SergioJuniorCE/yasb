@@ -287,7 +287,7 @@ LRESULT CALLBACK listener(HWND hwnd, UINT message, WPARAM what, LPARAM data) {
     ++events;
     return 0;
 }
-void listen() {
+void watchShell() {
     WNDCLASSW type{};
     type.lpfnWndProc = listener;
     type.hInstance = GetModuleHandleW(nullptr);
@@ -399,7 +399,7 @@ extern "C" void yasb_launch(PCWSTR id, PCWSTR shortcut, PCWSTR program, PCWSTR a
 // Goes up with every event from the shell.
 extern "C" unsigned yasb_shell_events() {
     static std::once_flag once;
-    std::call_once(once, [] { std::thread(listen).detach(); });
+    std::call_once(once, [] { std::thread(watchShell).detach(); });
     return events;
 }
 extern "C" unsigned yasb_flashing(unsigned long long hwnd) {
