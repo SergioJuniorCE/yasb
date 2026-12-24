@@ -222,6 +222,8 @@ pub shareable extern service Raw {
     @target(os = "windows")
     fn query_close(query: u64) -> i32 = "PdhCloseQuery";
     @target(os = "windows")
+    fn counters(@ptr mut out: [f64]) = "yasb_counters";
+    @target(os = "windows")
     fn system_times(mut idle: u64, mut kernel: u64, mut user: u64) -> i32 = "GetSystemTimes";
     @target(os = "windows")
     fn memory_status(@ptr mut out: [u64]) -> i32 = "GlobalMemoryStatusEx";

@@ -83,7 +83,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: SergioJuniorCE/blood-qt
-          ref: 777a93b77dcdd3d8b915faa8cd05fed9dea2174e
+          ref: 9bfee7d112a5d4d3c1b2778534c5d4412734c09a
           path: bridge
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
         with:
@@ -110,9 +110,18 @@ jobs:
           $env:QT_PLUGIN_PATH = $null
           $env:QML2_IMPORT_PATH = $null
           $env:QML_IMPORT_PATH = $null
-          $probe = Start-Process ./qt-bin/yasb.exe -ArgumentList '--smoke' -PassThru
+          $env:QT_LOGGING_RULES = 'qt.qpa.fonts.debug=true'
+          $env:QT_FORCE_STDERR_LOGGING = '1'
+          $probe = Start-Process ./qt-bin/yasb.exe -ArgumentList '--smoke' -PassThru -RedirectStandardError out/fonts.txt
           if (-not $probe.WaitForExit(15000)) { $probe.Kill(); throw 'QML check timed out' }
-          if ($probe.ExitCode) { throw "QML check exited with $($probe.ExitCode)" }
+          if ($probe.ExitCode) { Get-Content out/fonts.txt | Select-String -NotMatch 'qt.qpa.fonts' | Write-Host; throw "QML check exited with $($probe.ExitCode)" }
+          $env:QT_LOGGING_RULES = $null
+          $env:QT_FORCE_STDERR_LOGGING = $null
+          # Qt loads them all when a character isn't in the list of where to look, which takes seconds on a real computer
+          $loaded = @(Select-String 'Populate family' out/fonts.txt)
+          Write-Host "$($loaded.Count) font families were loaded"
+          $loaded | Select-Object -First 80 | ForEach-Object { $_.Line } | Write-Host
+          if ($loaded.Count -gt 40) { throw 'Every installed font was loaded' }
           ./windows/smoke.ps1 -Bin qt-bin -Out qt-smoke -Player out/native/player.exe
       - uses: actions/upload-artifact@v4
         if: always()

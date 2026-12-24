@@ -15,12 +15,20 @@ priv fn action(mut s: yasb.runtime.State, message: str) {
     }
 }
 
+/// Where to find characters the bar's fonts lack, such as those of a window's title. Qt would load every font there is
+/// to choose, before the bar shows.
+priv const INSTEAD: str = "Segoe UI Emoji\nSegoe UI Symbol\nSegoe UI\nja:Yu Gothic UI\nzh:Microsoft YaHei UI\nko:Malgun Gothic\nMicrosoft YaHei UI\nYu Gothic UI\nMalgun Gothic\nMicrosoft JhengHei UI\nLeelawadee UI\nNirmala UI\nEbrima\nGadugi\nMyanmar Text\nJavanese Text\nMicrosoft Himalaya\nMongolian Baiti\nMicrosoft Yi Baiti\nMicrosoft Tai Le\nMicrosoft New Tai Lue\nMicrosoft PhagsPa\nMV Boli\nSylfaen\nSegoe UI Historic\nCambria Math\nSimSun-ExtB\n*Symbols Nerd Font\n*Nerd Font\nSegoe Fluent Icons\nSegoe MDL2 Assets"
+priv fn choose_fonts(s: yasb.runtime.State) needs { qt.Host } {
+    let fonts = "Segoe UI\nSegoe Fluent Icons\nSegoe MDL2 Assets\nSegoe UI Emoji\nConsolas"
+    for bar in s.bars { if bar.theme.font_family != "Segoe UI" { fonts.push("\n${bar.theme.font_family}") } }
+    let _ = qt.fallbacks(fonts, INSTEAD)
+}
+
 priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let pipe = yasb.win.Server.open()
     defer pipe.close()
     defer s.close()
-    let counters = yasb.win.Counters.open()
-    defer counters.close()
+    let cores = yasb.win.physical_cores()
     let services = Services { apps: apps_at(s.home) }
     defer services.disks.close()
     let initial = std.sys.Clock.now() / 1_000_000
@@ -31,7 +39,8 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let places = yasb.home.read_file("${s.home}/blood-weather.json") ?? "{}"
     if !qt.json("weatherPlaces", places) { let _ = qt.json("weatherPlaces", "{}") }
     publish_due(mut services, mut s, initial, true)
-    monitors(s, counters)
+    monitors(s, cores)
+    choose_fonts(s)
     if !qt.json("live", readings(s)) || !qt.json("bars", layouts(s)) { return 2 }
     qt.import_path(ui)
     if !qt.load("$ui/Main.qml") { return 3 }
@@ -76,6 +85,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
         let reload = before != s.next_id || before_count != s.bars.len()
         if reload {
             use_only_needed(mut s)
+            choose_fonts(s)
             calm = now + 5000
         }
         if calm != 0 && now >= calm {
@@ -86,7 +96,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
         if s.measure(now) || reload { dirty = true }
         publish_due(mut services, mut s, now, reload)
         if reload || now >= sampled + 2000 {
-            monitors(s, counters)
+            monitors(s, cores)
             sampled = now
         }
         if s.arrange(now - last) { dirty = true }

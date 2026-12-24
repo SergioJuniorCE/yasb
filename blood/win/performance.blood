@@ -1,15 +1,7 @@
 /// Additional readings for the Qt popup graphs and statistics.
 namespace yasb.win
 
-pub struct Counters {
-    priv query: u64 = 0
-    priv frequency: u64 = 0
-    priv performance: u64 = 0
-    priv swap: u64 = 0
-    pub physical: u64 = 0
-}
-
-priv fn physical_cores() -> u64 needs { Raw } {
+pub fn physical_cores() -> u64 needs { Raw } {
     if !(std.os.target() is .Windows) { return 0 }
     // RelationProcessorCore. Each variable-length record describes one physical core.
     let data = words(8192)
@@ -32,25 +24,6 @@ priv fn add_counter(query: u64, path: str) -> u64 needs { Raw } {
     if Raw.query_add(query, wide(path), 0, mut handle) == 0 { handle } else { 0 }
 }
 
-pub fn Counters.open() -> Counters needs { Raw } {
-    if !(std.os.target() is .Windows) { return Counters {} }
-    let query: u64 = 0
-    if Raw.query_open(0, 0, mut query) != 0 { return Counters { physical: physical_cores() } }
-    let result = Counters {
-        query
-        physical: physical_cores()
-        frequency: add_counter(query, "\\Processor Information(_Total)\\Processor Frequency")
-        performance: add_counter(query, "\\Processor Information(_Total)\\% Processor Performance")
-        swap: add_counter(query, "\\Paging File(_Total)\\% Usage")
-    }
-    let _ = Raw.query_collect(query)
-    result
-}
-
-pub fn Counters.close(c: Counters) needs { Raw } {
-    if std.os.target() is .Windows && c.query != 0 { let _ = Raw.query_close(c.query) }
-}
-
 priv fn value(handle: u64) -> f64 needs { Raw } {
     if !(std.os.target() is .Windows) || handle == 0 { return 0.0 }
     let buffer = words(2)
@@ -68,7 +41,7 @@ pub struct Detail {
     pub used: u64 = 0
 }
 
-pub fn Counters.sample(c: Counters) -> Detail needs { Raw } {
+pub fn detail() -> Detail needs { Raw } {
     let d = Detail {}
     if !(std.os.target() is .Windows) { return d }
     let perf = words(13)
@@ -77,11 +50,10 @@ pub fn Counters.sample(c: Counters) -> Detail needs { Raw } {
         d.cache = perf[6] * perf[10]
         if perf[2] > perf[4] { d.swap = (perf[2] - perf[4]) * perf[10] }
     }
-    if c.query != 0 && Raw.query_collect(c.query) == 0 {
-        d.base = value(c.frequency)
-        let ratio = value(c.performance)
-        d.frequency = if ratio > 0.0 { d.base * ratio / 100.0 } else { d.base }
-        d.used = (d.swap.to_f64() * std.num.min(100.0, value(c.swap)) / 100.0).to_u64()
-    }
+    let read: Vec<f64> = [0.0 for _ in 0..3u64]
+    Raw.counters(mut read)
+    d.base = read[0]
+    d.frequency = if read[1] > 0.0 { d.base * read[1] / 100.0 } else { d.base }
+    d.used = (d.swap.to_f64() * std.num.min(100.0, read[2]) / 100.0).to_u64()
     d
 }

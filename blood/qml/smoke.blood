@@ -61,6 +61,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     let state = yasb.runtime.State {
         home: "qml/test data", user_qml: true, bars: [move bar], log: yasb.home.Log.at("")
     }
+    choose_fonts(state)
     qt.import_path(ui)
     qt.boolean("testing", true)
     if !qt.json("cpu", "{\"percent\":{\"total\":42},\"cores\":{\"total\":8}}") { return 6 }

@@ -121,8 +121,9 @@ priv fn readings(s: yasb.runtime.State) -> str {
 }
 
 /// WidgetSlot creates the original CPU and memory widgets with their own histories and popups.
-priv fn monitors(s: yasb.runtime.State, counters: yasb.win.Counters) needs { qt.Host, yasb.win.Raw } {
-    let d = counters.sample()
+priv fn monitors(s: yasb.runtime.State, physical: u64) needs { qt.Host, yasb.win.Raw } {
+    if !enabled(s, .Cpu) && !enabled(s, .Memory) { return }
+    let d = yasb.win.detail()
     let cpu = false
     let mem = false
     for bar in s.bars {
@@ -130,7 +131,7 @@ priv fn monitors(s: yasb.runtime.State, counters: yasb.win.Counters) needs { qt.
             let w = item.widget
             if !cpu && w.last is .Cpu { cores, .. } {
                 let percent = yasb.fixed(w.rate.percent, 2)
-                let _ = qt.json("cpu", "{\"percent\":{\"total\":$percent},\"cores\":{\"total\":$cores,\"physical\":${counters.physical}},\"current\":${yasb.fixed(d.frequency, 1)},\"maximum\":${yasb.fixed(d.base, 1)}}")
+                let _ = qt.json("cpu", "{\"percent\":{\"total\":$percent},\"cores\":{\"total\":$cores,\"physical\":$physical},\"current\":${yasb.fixed(d.frequency, 1)},\"maximum\":${yasb.fixed(d.base, 1)}}")
                 cpu = true
             }
             if !mem && w.last is .Memory { total, free } {
