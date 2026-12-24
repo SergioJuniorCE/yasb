@@ -82,7 +82,7 @@ if ($Player) {
 }
 
 $before = WorkTop
-$bar = if (Test-Path "$Bin/bloodqt.dll") { Start-Process "$Bin/yasb.exe" -ArgumentList '--user-qml' -PassThru } else { Start-Process "$Bin/yasb.exe" -PassThru }
+$bar = if (Test-Path "$Bin/bloodqt.dll") { Start-Process "$Bin/yasb.exe" -ArgumentList '--user-qml' -PassThru -RedirectStandardError "$Out/stderr.txt" } else { Start-Process "$Bin/yasb.exe" -PassThru -RedirectStandardError "$Out/stderr.txt" }
 try {
     Wait-For 'the first bar is on screen' { (Bar 1) -ne 0 -and [Native.Win]::IsWindowVisible((Bar 1)) }
     Start-Sleep 3
@@ -364,6 +364,7 @@ bars:
         elseif (-not $bar.HasExited) { & $cdb -pv -p $bar.Id -c '~0kc 60; q' | Select-Object -First 120 | Write-Host }
     }
     if (-not $bar.HasExited) { $bar.Kill() }
+    Get-Content "$Out/stderr.txt" -Tail 40 -ErrorAction SilentlyContinue | Write-Host
     Get-Content (Join-Path $env:YASB_CONFIG_HOME 'yasb.log') -ErrorAction SilentlyContinue | Write-Host
 }
 Write-Host 'Smoke test passed'
