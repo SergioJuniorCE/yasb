@@ -18,7 +18,7 @@ Item {
         if (!ok) throw new Error("QML check failed for " + what)
     }
     function service(widget, type) {
-        const found = Array.from(widget.resources).find(entry => entry instanceof type)
+        const found = Array.from(widget.resources).concat(Array.from(widget.children)).find(entry => entry instanceof type)
         verify(type + " in " + widget, !!found)
         return found
     }
@@ -313,7 +313,7 @@ Item {
         updates.togglePopup()
         const audio = service(visualizer, AudioLevels)
         verify("a silent visualizer", audio.number > 0 && !audio.playing && audio.levels.length === visualizer.count)
-        Blood.state.audioLevels = { [audio.number]: { playing: true, levels: new Array(visualizer.count).fill(0.5) } }
+        Blood.state.audioLevels = { [audio.number]: { playing: true, levels: new Array(visualizer.count).fill("0.500").join() } }
         verify("a visualizer", audio.playing && visualizer.shown && visualizer.samples[3] === 0.5)
         for (const style of ["dots", "waves", "bars"]) visualizer.settings.style = style
         const monitor = service(logitech, LogitechMonitor)

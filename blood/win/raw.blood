@@ -168,6 +168,7 @@ pub shareable extern service Raw {
     fn audio_changes() -> u32 = "yasb_audio_changes";
     @target(os = "windows")
     fn surroundings(@ptr home: [u16]) -> u32 = "yasb_surroundings";
+    fn woken() -> u32 = "yasb_woken";
     @target(os = "windows")
     fn page_out() = "yasb_page_out";
     @target(os = "windows")

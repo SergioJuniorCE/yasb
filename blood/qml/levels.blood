@@ -48,13 +48,18 @@ priv fn parse_visual(text: str, now: u64) -> Visual fails { std.json.Bad } {
     }
 }
 
-/// How long the bar may rest until the next frame.
-priv fn rest(v: Visuals, quick: Quick, now: u64, most: u64) -> i32 {
+/// How long the bar may rest until the next frame, or `most` milliseconds.
+priv fn rest(v: Visuals, quick: Quick, clock: u64, most: u64) -> i32 {
+    let now = clock / 1_000_000
     let shortest = if now < quick.soon { 10u64 } else if now < quick.until && most > 100 { 100u64 } else { most }
     for x in v.all {
         // It has to hear when the sound starts
         if x.running && shortest > 100 { shortest = 100 }
-        if x.running && (x.playing || x.moving) && x.frame / 1_000_000 < shortest { shortest = if x.frame > 5_000_000 { x.frame / 1_000_000 } else { 5 } }
+        if x.running && x.moving {
+            let due = x.drawn + x.frame
+            let left = if due > clock + 5_000_000 { (due - clock) / 1_000_000 } else { 5 }
+            if left < shortest { shortest = left }
+        }
     }
     shortest.to_i32()
 }
@@ -86,13 +91,16 @@ priv fn silent(x: Visual) -> bool {
     for l in x.levels { if l != 0.0 { return false } }
     true
 }
-priv fn decimals(levels: Vec<f64>) -> str { "[${std.text.join([yasb.fixed(l, 3) for l in levels], ",")}]" }
+/// As one text, which QML can tell from the last without looking at each.
+priv fn decimals(levels: Vec<f64>) -> str { "\"${std.text.join([yasb.fixed(l, 3) for l in levels], ",")}\"" }
 
 priv fn publish_levels(mut v: Visuals, clock: u64) needs { yasb.win.Raw, qt.Host } {
     if v.all.is_empty() { return }
     let now = clock / 1_000_000
     let heard: Vec<yasb.win.Heard> = [if v.ears[i] is .Some(_) { yasb.win.listen(i.to_u32()) } else { yasb.win.Heard { active: false, rate: 0, count: 0, left: [], right: [] } } for i in 0..v.ears.len()]
     let changed = false
+    // A little early is better than a whole frame late. Those at the same rate go together, so two bars cost one update
+    let due: Vec<u64> = [x.frame for x in v.all if x.running && x.moving && clock >= x.drawn + x.frame * 9 / 10]
     for x in mut v.all {
         let at = heard.len()
         for i in 0..v.ears.len() { if v.ears[i] is .Some(e) { if e.source == x.source { at = i } } }
@@ -106,8 +114,8 @@ priv fn publish_levels(mut v: Visuals, clock: u64) needs { yasb.win.Raw, qt.Host
             x.moving = false
             continue
         }
-        // A little early is better than a whole frame late
-        if clock < x.drawn + x.frame * 9 / 10 || (!sound.active && !x.moving) { continue }
+        let least = if due.contains(x.frame) { x.frame / 2 } else { x.frame * 9 / 10 }
+        if clock < x.drawn + least || (!sound.active && !x.moving) { continue }
         let dt = if x.drawn == 0 { 0.016 } else { (clock - x.drawn).to_f64() / 1_000_000_000.0 }
         x.drawn = clock
         if sound.active {

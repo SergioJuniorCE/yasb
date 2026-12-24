@@ -7,7 +7,7 @@ Package {
     deps: [Dep { name: "yasb.core" }]
     ffi: Ffi {
         symbols: [
-            "yasb_audio", "yasb_audio_changes", "yasb_surroundings", "yasb_page_out", "yasb_media_changes", "yasb_user", "yasb_power", "yasb_autostart", "yasb_icon", "yasb_secret", "yasb_gpu", "yasb_server_check",
+            "yasb_audio", "yasb_audio_changes", "yasb_surroundings", "yasb_woken", "yasb_page_out", "yasb_media_changes", "yasb_user", "yasb_power", "yasb_autostart", "yasb_icon", "yasb_secret", "yasb_gpu", "yasb_server_check",
             "yasb_server_results", "yasb_media", "yasb_media_art", "yasb_media_send", "yasb_media_open",
             "yasb_app", "yasb_app_icon", "yasb_launch", "yasb_shell_events", "yasb_flashing", "yasb_ghost", "yasb_folders",
             "yasb_thumbnail", "yasb_can_peek", "yasb_peek", "yasb_tray_changes", "yasb_tray", "yasb_tray_image",

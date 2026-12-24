@@ -131,6 +131,8 @@ extern "C" unsigned yasb_surroundings(PCWSTR home) {
     });
     return surroundings;
 }
+// Whether another thread ended the bar's rest since the last call, and not a timer.
+extern "C" unsigned yasb_woken() { return yasb::called().exchange(false); }
 // Goes up when a device or its volume changed; 0 while Windows doesn't tell.
 extern "C" unsigned yasb_audio_changes() {
     static std::once_flag once;

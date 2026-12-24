@@ -24,6 +24,17 @@ priv fn choose_fonts(s: yasb.runtime.State) needs { qt.Host } {
     let _ = qt.fallbacks(fonts, INSTEAD)
 }
 
+/// How long after one look at everything the next may come, in milliseconds.
+priv fn pause(s: yasb.runtime.State, talking: bool, woken: bool) -> u64 {
+    let least = if s.rest(false) == 15 { 15u64 } else { 50 }
+    let usual = s.rest(talking)
+    if woken || usual < least { least } else { usual }
+}
+priv fn left(last: u64, pause: u64) -> u64 needs { std.sys.Clock } {
+    let now = std.sys.Clock.now() / 1_000_000
+    if last + pause > now + 1 { last + pause - now } else { 1 }
+}
+
 priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.Raw, std.sys.Fs, std.sys.Env, std.sys.Clock } {
     let pipe = yasb.win.Server.open()
     defer pipe.close()
@@ -48,17 +59,18 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let sampled = last
     // When to let go of the memory that opening the bars took; 0 for done
     let calm = last + 5000
-    // Something woke it too soon after the last look, so the next one comes as soon as it may
-    let early = false
-    while qt.wait(rest(services.apps.levels, services.apps.quick, last, if early { 15 } else { s.rest(pipe.busy()) })) {
+    // Something new came since the last look, so the next one comes as soon as it may
+    let woken = false
+    while qt.wait(rest(services.apps.levels, services.apps.quick, std.sys.Clock.now(), left(last, pause(s, pipe.busy(), woken)))) {
         let clock = std.sys.Clock.now()
         let now = clock / 1_000_000
         publish_levels(mut services.apps.levels, clock)
         publish_answers(mut services.apps.quick, now)
+        if yasb.win.woken() { woken = true }
         // A visualizer draws more often than the rest needs a look
         let first = qt.next()
-        if first is .None && now < last + (if s.rest(false) == 15 { 15u64 } else { 50 }) { early = true; continue }
-        early = false
+        if first is .None && now < last + pause(s, pipe.busy(), woken) { continue }
+        woken = false
         let before = s.next_id
         let before_count = s.bars.len()
         if pipe.look() is .Some(cmd) { s.obey(cmd.clone()) }

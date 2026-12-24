@@ -36,8 +36,11 @@ inline unsigned give(const void* data, size_t size, void* out, unsigned cap) {
 }
 // The thread the bar runs on, once it wants to be woken.
 inline std::atomic<DWORD>& sleeper() { static std::atomic<DWORD> id = 0; return id; }
+// Whether it was woken since it last asked.
+inline std::atomic<bool>& called() { static std::atomic<bool> yes = false; return yes; }
 // Ends the bar's rest: there is something new for it.
 inline void wake() {
+    called() = true;
     static const UINT message = RegisterWindowMessageW(L"BloodQtWake");
     if (const DWORD id = sleeper()) PostThreadMessageW(id, message, 0, 0);
 }

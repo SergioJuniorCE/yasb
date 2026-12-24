@@ -295,6 +295,19 @@ std::mutex foldersLock;
 std::string foldersText;
 std::atomic<bool> foldersBusy = false;
 ULONGLONG foldersRead = 0;
+// When Explorer last wrote what is in Quick Access; 0 when that can't be told.
+ULONGLONG foldersWritten() {
+    static const std::wstring path = [] {
+        PWSTR recent = nullptr;
+        std::wstring out;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Recent, 0, nullptr, &recent))) out = std::wstring(recent) + L"\\AutomaticDestinations\\f01b4d95cf55d32a.automaticDestinations-ms";
+        CoTaskMemFree(recent);
+        return out;
+    }();
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (path.empty() || !GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return 0;
+    return ULONGLONG(data.ftLastWriteTime.dwHighDateTime) << 32 | data.ftLastWriteTime.dwLowDateTime;
+}
 void readFolders() {
     yasb::Apartment apartment;
     yasb::Records rows;
@@ -409,9 +422,12 @@ extern "C" unsigned yasb_ghost(unsigned long long hwnd) {
 
 // The folders in Quick Access as last read; network ones can take long to answer.
 extern "C" unsigned yasb_folders(char* out, unsigned cap) {
-    const ULONGLONG now = GetTickCount64();
-    if ((!foldersRead || now - foldersRead > 15000) && !foldersBusy.exchange(true)) {
+    // Reading them loads much of Explorer, so only after a change, and now and then for a folder that went away
+    static ULONGLONG written = 0;
+    const ULONGLONG now = GetTickCount64(), latest = foldersWritten();
+    if ((!foldersRead || now - foldersRead > 300000 || (latest != written && now - foldersRead > 15000)) && !foldersBusy.exchange(true)) {
         foldersRead = now;
+        written = latest;
         std::thread(readFolders).detach();
     }
     const std::lock_guard guard(foldersLock);
