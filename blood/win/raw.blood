@@ -296,7 +296,7 @@ pub shareable extern service Raw {
     @target(os = "windows")
     fn cursor(@ptr mut out: [u64]) -> i32 = "GetCursorPos";
     @target(os = "windows")
-    fn app_bar(message: u32, @ptr mut data: [u64]) -> u64 = "SHAppBarMessage";
+    fn app_bar(message: u32, @ptr mut data: [u64]) -> u64 = "yasb_app_bar";
     @target(os = "windows")
     fn process_id() -> u32 = "GetCurrentProcessId";
 

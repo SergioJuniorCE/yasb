@@ -97,6 +97,12 @@ jobs:
           Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
           $env:PATH = "C:\llvm\bin;$env:PATH"
           ./windows/qt.ps1 -Bridge ../bridge
+          cl.exe /nologo /std:c++20 /O2 /MT /EHsc /DUNICODE /D_UNICODE windows/stacks.cpp /Foout/ /Fe:out/tools-stacks.exe
+          New-Item -ItemType Directory -Force out/tools | Out-Null
+          Copy-Item out/tools-stacks.exe out/tools/stacks.exe
+          Copy-Item out/qml.pdb out/tools/yasb.pdb
+      - uses: actions/upload-artifact@v4
+        with: { name: startup-tools, path: blood/out/tools }
       - name: Run the Qt bar
         run: |
           $env:QT_QUICK_BACKEND = 'software'

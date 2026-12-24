@@ -41,7 +41,9 @@ std::mutex lock;
 std::vector<TrayIcon> icons;
 unsigned numbers = 0;
 std::atomic<unsigned> changes = 0;
-HWND own = nullptr;
+std::atomic<HWND> own = nullptr;
+// While the bars talk to Explorer themselves
+std::atomic<bool> aside = false;
 
 HWND explorerTray() {
     static HWND found = nullptr;
@@ -114,7 +116,7 @@ LRESULT CALLBACK trayProc(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     }
     if (message == WM_TIMER) {
         // Explorer's comes back to the front now and then
-        if (FindWindowW(L"Shell_TrayWnd", nullptr) != hwnd) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (!aside && FindWindowW(L"Shell_TrayWnd", nullptr) != hwnd) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         return 0;
     }
     if (message == WM_COPYDATA) {
@@ -146,16 +148,18 @@ void watchTray() {
     type.hInstance = GetModuleHandleW(nullptr);
     type.lpszClassName = L"Shell_TrayWnd";
     if (!RegisterClassW(&type)) return;
-    own = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, type.lpszClassName, type.lpszClassName,
+    const HWND tray = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, type.lpszClassName, type.lpszClassName,
         WS_POPUP | WS_CLIPCHILDREN | WS_CLIPSIBLINGS, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
-    if (!own) return;
+    if (!tray) return;
+    own = tray;
     // Apps running as administrator, and the reverse
-    for (const UINT m : {UINT(WM_COPYDATA), RegisterWindowMessageW(L"TaskbarCreated")}) ChangeWindowMessageFilterEx(own, m, MSGFLT_ALLOW, nullptr);
-    SetWindowPos(own, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    SetTimer(own, 1, 200, nullptr);
+    for (const UINT m : {UINT(WM_COPYDATA), RegisterWindowMessageW(L"TaskbarCreated")}) ChangeWindowMessageFilterEx(tray, m, MSGFLT_ALLOW, nullptr);
+    SetWindowPos(tray, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    SetTimer(tray, 1, 200, nullptr);
     askApps();
     for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;) DispatchMessageW(&m);
 }
+void order(HWND tray, HWND after) { SetWindowPos(tray, after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); }
 bool shellWindow(HWND hwnd) {
     wchar_t name[64]{};
     GetClassNameW(hwnd, name, _countof(name));
@@ -164,6 +168,20 @@ bool shellWindow(HWND hwnd) {
 }
 } // namespace
 
+// SHAppBarMessage. It talks to the first Shell_TrayWnd it finds, and Explorer doesn't reserve space for what ours
+// passes on, so ours goes behind Explorer's for that long.
+extern "C" ULONG_PTR yasb_app_bar(DWORD message, APPBARDATA* data) {
+    const HWND tray = own;
+    if (!tray) return SHAppBarMessage(message, data);
+    aside = true;
+    order(tray, HWND_BOTTOM);
+    const ULONG_PTR out = SHAppBarMessage(message, data);
+    order(tray, HWND_TOPMOST);
+    aside = false;
+    // Icons may have gone past in the meantime
+    if (message == ABM_SETPOS) askApps();
+    return out;
+}
 // Goes up with every message about an icon. The first call starts listening.
 extern "C" unsigned yasb_tray_changes() {
     static std::once_flag once;

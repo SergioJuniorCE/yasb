@@ -250,6 +250,13 @@ bars:
                 }
             }
         }
+        # Its tray stands in for Explorer's, which is the one that gives bars their space
+        Set-Content $config "bars:`n  tray:`n    reserve_space: true`n    widgets: { center: [Systray, Clock] }"
+        $number++
+        Wait-For 'the tray bar is visible' { [Native.Win]::IsWindowVisible((Bar $number)) }
+        Wait-For 'space is reserved beside a tray' { (WorkTop) -gt $before }
+        Start-Sleep 3
+        if ((WorkTop) -le $before) { throw 'The tray bar lost its space' }
         Set-Content $config @"
 bars:
   popup:
