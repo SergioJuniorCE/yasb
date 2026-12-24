@@ -3,8 +3,6 @@ namespace yasb.app
 
 /// The least time between two looks at everything.
 priv const TICK_MS: u64 = 15
-/// How often to look at the config files and the monitors.
-priv const LOOK_MS: u64 = 1000
 /// How long after the bars opened they have settled, as in YASB 3.
 priv const CALM_MS: u64 = 5000
 
@@ -58,7 +56,6 @@ priv fn run(mut s: yasb.runtime.State) -> u8 needs { ui.WindowHost, yasb.win.Raw
     if !pipe.is_open() { s.log.say("The command pipe could not open, so yasbc can't reach this bar") }
     let families: Vec<str> = []
     let ticked: u64 = 0
-    let looked: u64 = 0
     // When to let go of the memory that opening the bars took
     let calm: u64 = 0
     // A timer of the window loop would draw the bars every time, so only its wait ends
@@ -78,14 +75,13 @@ priv fn run(mut s: yasb.runtime.State) -> u8 needs { ui.WindowHost, yasb.win.Raw
         ticked = now
         if pipe.look() is .Some(command) { s.obey(command.clone()) }
         if s.quit { r.request_quit() }
-        if now >= looked + LOOK_MS {
-            if s.due(now) && looked != 0 && s.stale() {
+        if s.due(now) {
+            if s.stale() {
                 s.log.say("Reloading, the config or the monitors changed")
                 let errs = s.load()
                 calm = now + CALM_MS
                 if !errs.none() { yasb.win.alert("YASB kept its old config", std.text.join(errs.lines, "\n")) }
             }
-            looked = now
         }
         let looks = s.measure(now)
         set_fonts(mut r, mut s, mut families)

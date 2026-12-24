@@ -45,6 +45,8 @@ pub struct State {
     /// What Windows had told of when the files were last compared, and when that was
     pub seen: u32 = 0
     pub compared_ms: u64 = 0
+    /// Until when to wait for whoever writes the files to finish; 0 for nobody
+    pub settles_ms: u64 = 0
     pub quit: bool = false
     /// Only the Qt executable can opt into running code from the config folder.
     pub user_qml: bool = false
@@ -117,8 +119,13 @@ priv fn read_config(home: str, mut errs: yasb.Issues) -> yasb.Config needs { std
 /// Whether to look at the files again: Windows said something changed, or it has been a while.
 pub fn State.due(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
     let seen = yasb.win.surroundings(s.home)
-    if seen == s.seen && now_ms < s.compared_ms + 15000 { return false }
-    s.seen = seen
+    // An editor empties a file before it writes it, and an empty config is a valid one
+    if seen != s.seen {
+        s.seen = seen
+        s.settles_ms = now_ms + 300
+    }
+    if now_ms < s.settles_ms || (s.settles_ms == 0 && now_ms < s.compared_ms + 15000) { return false }
+    s.settles_ms = 0
     s.compared_ms = now_ms
     true
 }

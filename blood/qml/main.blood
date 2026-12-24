@@ -36,7 +36,6 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     qt.import_path(ui)
     if !qt.load("$ui/Main.qml") { return 3 }
     let last = std.sys.Clock.now() / 1_000_000
-    let looked = last
     let sampled = last
     // When to let go of the memory that opening the bars took; 0 for done
     let calm = last + 5000
@@ -69,10 +68,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
             dirty = true
         }
         if s.quit { break }
-        if now >= looked + 1000 {
-            if s.due(now) && s.stale() { let _ = s.load() }
-            looked = now
-        }
+        if s.due(now) && s.stale() { let _ = s.load() }
         let reload = before != s.next_id || before_count != s.bars.len()
         if reload {
             use_only_needed(mut s)
