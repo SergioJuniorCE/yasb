@@ -131,6 +131,8 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
     if !qt.json("live", readings(state)) || !qt.json("bars", layouts(state)) { return 6 }
     if !qt.load("$ui/Main.qml") { return 7 }
     for _ in 0..100u64 {
+        // The bar does this too, with everything still in use
+        qt.trim()
         if !qt.wait(100) { break }
         if qt.next() is .Some(value) {
             if value == "smoke-ok" { return 0 }
