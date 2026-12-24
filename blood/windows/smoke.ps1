@@ -29,6 +29,13 @@ function Shot($name) {
     $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size)
     $bmp.Save((Join-Path $Out "$name.png"))
 }
+$dumps = Join-Path ([IO.Path]::GetTempPath()) 'yasb-dumps'
+if ($env:CI) {
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\yasb.exe'
+    New-Item -Force $key | Out-Null
+    Set-ItemProperty $key DumpFolder $dumps
+    Set-ItemProperty $key DumpType 2 -Type DWord
+}
 function Yasbc {
     $text = & "$Bin/yasbc.exe" @args 2>&1 | Out-String
     Write-Host "> yasbc $args`n$text"
@@ -36,7 +43,9 @@ function Yasbc {
     $text
 }
 function Wait-For($what, [scriptblock] $test) {
-    foreach ($i in 1..50) { if (& $test) { Write-Host "ok: $what"; return }; Start-Sleep -Milliseconds 200 }
+    foreach ($i in 1..50) { if (& $test) { Write-Host "ok: $what"; return }
+        if ($bar -and $bar.HasExited) { throw ('yasb ended with 0x{0:X8} while waiting for: {1}' -f $bar.ExitCode, $what) }
+        Start-Sleep -Milliseconds 200 }
     throw "Never happened: $what"
 }
 function Bar($n) { [Native.Win]::FindWindowW([NullString]::Value, "YasbBar $n") }
@@ -345,6 +354,15 @@ bars:
     if (Select-String -Quiet 'could not be read' (Join-Path $env:YASB_CONFIG_HOME 'yasb.log')) { throw 'A state could not be read' }
 } finally {
     Shot 'last'
+    $cdb = "${env:ProgramFiles(x86)}/Windows Kits/10/Debuggers/x64/cdb.exe"
+    if ($env:CI -and (Test-Path $cdb)) {
+        # Where it crashed or hangs, when it did
+        Start-Sleep 3
+        $dump = Get-ChildItem $dumps -Filter yasb*.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
+        $env:_NT_SYMBOL_PATH = "srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
+        if ($dump) { & $cdb -z $dump.FullName -c '.ecxr; kc 60; ~*kc 12; q' | Select-Object -First 250 | Write-Host }
+        elseif (-not $bar.HasExited) { & $cdb -pv -p $bar.Id -c '~0kc 60; q' | Select-Object -First 120 | Write-Host }
+    }
     if (-not $bar.HasExited) { $bar.Kill() }
     Get-Content (Join-Path $env:YASB_CONFIG_HOME 'yasb.log') -ErrorAction SilentlyContinue | Write-Host
 }
