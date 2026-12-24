@@ -262,7 +262,7 @@ bars:
         [Native.Win]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep 1
         Shot 'order-menu'
-        Point-At 660 ($rect.T + 70)
+        Point-At 660 ($rect.T + 56)
         [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
         [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep 1
