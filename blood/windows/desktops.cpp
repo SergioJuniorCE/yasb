@@ -9,7 +9,6 @@
 #include <atomic>
 #include <algorithm>
 #include <chrono>
-#include <condition_variable>
 #include <mutex>
 #include <set>
 #include <thread>
@@ -51,7 +50,7 @@ struct Text { LPWSTR value = nullptr; ~Text() { CoTaskMemFree(value); } };
 struct Order { unsigned command; int number; HWND window; std::wstring text; };
 struct Shared {
     std::mutex lock;
-    std::condition_variable wake;
+    const HANDLE wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     std::vector<Order> orders;
     std::string text;
     ULONGLONG wanted = 0;
@@ -212,15 +211,37 @@ void watchDesktops() {
     yasb::Apartment apartment;
     Shell shell;
     Shared& s = shared();
+    // Explorer keeps the desktops, and which is shown, in one of these. Asking it for all of them costs far more
+    std::vector<HANDLE> events{s.wake};
+    std::vector<HKEY> keys;
+    const auto listen = [&](size_t i) { return !RegNotifyChangeKeyValue(keys[i], TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, events[i + 1], TRUE); };
+    for (const PCWSTR path : {L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VirtualDesktops", L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SessionInfo"}) {
+        HKEY key;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, path, 0, KEY_NOTIFY, &key)) continue;
+        keys.push_back(key);
+        events.push_back(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+        listen(keys.size() - 1);
+    }
+    HWND front = nullptr;
+    ULONGLONG read = 0;
     for (;;) {
+        // A call from Explorer comes as a message
+        const DWORD which = MsgWaitForMultipleObjects(DWORD(events.size()), events.data(), FALSE, 200, QS_ALLINPUT);
+        if (which == WAIT_FAILED) Sleep(200);
+        if (which > 0 && which < events.size()) listen(which - 1);
+        for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageW(&m);
         std::vector<Order> orders;
         {
-            std::unique_lock guard(s.lock);
-            s.wake.wait_for(guard, std::chrono::milliseconds(200), [&] { return !s.orders.empty(); });
+            const std::lock_guard guard(s.lock);
             // Rests while no bar shows them
             if (s.orders.empty() && GetTickCount64() - s.wanted > 3000) continue;
             orders.swap(s.orders);
         }
+        // The last look is for windows that moved without coming to the front
+        const HWND now = GetForegroundWindow();
+        if (which >= events.size() && orders.empty() && now == front && GetTickCount64() - read < 1000) continue;
+        front = now;
+        read = GetTickCount64();
         std::string text;
         if (shell.open()) {
             for (const Order& order : orders) shell.obey(order);
@@ -229,7 +250,9 @@ void watchDesktops() {
         // Lets an apartment-bound call from Explorer through
         for (MSG m; PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE);) DispatchMessageW(&m);
         const std::lock_guard guard(s.lock);
+        if (s.text == text) continue;
         s.text = std::move(text);
+        yasb::wake();
     }
 }
 void startDesktops(Shared& s) {
@@ -250,5 +273,5 @@ extern "C" void yasb_desktop(unsigned command, unsigned number, unsigned long lo
     const std::lock_guard guard(s.lock);
     startDesktops(s);
     s.orders.push_back({command, int(number), reinterpret_cast<HWND>(window), text});
-    s.wake.notify_one();
+    SetEvent(s.wake);
 }

@@ -9,6 +9,9 @@ priv struct Apps {
     /// Where the encrypted sign-in goes: this PC's app data, and not the config folder people share
     vault: str = ""
     due: u64 = 0
+    looked: u64 = 0
+    others: u64 = 0
+    media_changes: u32 = 0
     slow: u64 = 0
     round: u64 = 0
     icons: Vec<Icon> = []
@@ -113,14 +116,25 @@ priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: b
     if enabled(s, .Taskbar) {
         // Look at once when Windows says something changed
         let events = yasb.win.shell_events()
-        if events != a.taskbar.events { a.taskbar.events = events; a.due = 0 }
+        if events != a.taskbar.events {
+            // A window can change its title all the time
+            if now >= a.looked + 150 { a.taskbar.events = events; a.due = 0 }
+        }
     }
     if reload || now >= a.due {
-        a.due = now + 500
-        a.round += 1
+        // The taskbar is told of changes, so the regular look is only for what Windows kept to itself
+        a.due = now + (if enabled(s, .Taskbar) { 1950u64 } else { 450 })
+        a.looked = now
+        a.round = now / 500
         if enabled(s, .WindowSwitcher) || enabled(s, .GlazewmWorkspaces) || enabled(s, .KomorebiWorkspaces) || shows_windows(s) { publish_windows(mut a, enabled(s, .Taskbar)) }
         if enabled(s, .Taskbar) { publish_taskbar(mut a, mut s.log, now) }
-        if enabled(s, .Media) { publish_media(mut a) }
+    }
+    if enabled(s, .Media) {
+        let changes = yasb.win.media_changes()
+        if reload || changes != a.media_changes { a.media_changes = changes; publish_media(mut a) }
+    }
+    if reload || now >= a.others {
+        a.others = now + 450
         if enabled(s, .Logitech) { publish("logitech", mut a.logitech, yasb.win.logitech_json(yasb.win.logitech_rows())) }
         if enabled(s, .ServerMonitor) {
             let rows = yasb.win.server_rows()
@@ -128,7 +142,7 @@ priv fn publish_apps(mut a: Apps, mut s: yasb.runtime.State, now: u64, reload: b
         }
     }
     if reload || now >= a.slow {
-        a.slow = now + 2000
+        a.slow = now + 1950
         if enabled(s, .Gpu) { publish("gpus", mut a.gpus, yasb.win.gpu_json(yasb.win.gpu_rows())) }
         // Icons of closed windows, a minute after they were last asked for
         let round = a.round

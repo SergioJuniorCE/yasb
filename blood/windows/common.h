@@ -2,6 +2,7 @@
 #pragma once
 #define NOMINMAX
 #include <windows.h>
+#include <atomic>
 #include <cstring>
 #include <string>
 #include <string_view>
@@ -32,6 +33,13 @@ inline unsigned give(const void* data, size_t size, void* out, unsigned cap) {
     if (!out || size > cap) return 0;
     std::memcpy(out, data, size);
     return unsigned(size);
+}
+// The thread the bar runs on, once it wants to be woken.
+inline std::atomic<DWORD>& sleeper() { static std::atomic<DWORD> id = 0; return id; }
+// Ends the bar's rest: there is something new for it.
+inline void wake() {
+    static const UINT message = RegisterWindowMessageW(L"BloodQtWake");
+    if (const DWORD id = sleeper()) PostThreadMessageW(id, message, 0, 0);
 }
 inline std::wstring basename(const std::wstring& path) { return path.substr(path.find_last_of(L"\\/") + 1); }
 inline std::wstring processPath(DWORD pid) {

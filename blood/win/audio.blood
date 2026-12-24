@@ -20,6 +20,9 @@ pub enum AudioAction {
     AppMute { key: str, muted: bool }
 }
 
+/// Goes up when a device or its volume changed; 0 while Windows doesn't tell, so somebody has to look.
+pub fn audio_changes() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.audio_changes() } else { 0 } }
+
 /// One SDK Row is 322 words. No borrowed pointers survive the call.
 pub fn audio(input: bool, action: AudioAction, details: bool) -> Sound needs { Raw } {
     if !(std.os.target() is .Windows) { return Sound {} }

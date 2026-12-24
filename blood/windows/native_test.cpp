@@ -29,6 +29,7 @@ unsigned yasb_gpu(char*, unsigned);
 unsigned yasb_server_check(unsigned, PCWSTR, unsigned, unsigned, unsigned);
 unsigned yasb_server_results(char*, unsigned);
 unsigned yasb_media(char*, unsigned);
+unsigned yasb_media_changes();
 void yasb_media_send(unsigned, long long, PCWSTR);
 unsigned yasb_app(unsigned long long, PCWSTR, char*, unsigned);
 unsigned yasb_app_icon(PCWSTR, PCWSTR, PCWSTR, unsigned, unsigned, BYTE*, unsigned);
@@ -532,6 +533,7 @@ int wmain(int argc, wchar_t** argv) {
 
     const auto controls = play(window(L"Test player"));
     std::string players;
+    yasb_media_changes();
     expect(waitFor([&] { players.assign(text, yasb_media(text, sizeof text)); return players.find("Test song\x1fTest band") != std::string::npos; }), "a media session is seen");
     std::printf("%s\n", players.c_str());
     yasb_media_send(1, 0, players.substr(0, players.find('\x1f')).empty() ? L"" : winrt::to_hstring(players.substr(0, players.find('\x1f'))).c_str());

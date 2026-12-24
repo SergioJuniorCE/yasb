@@ -24,6 +24,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let services = Services { apps: apps_at(s.home) }
     defer services.disks.close()
     let initial = std.sys.Clock.now() / 1_000_000
+    use_only_needed(mut s)
     let _ = s.measure(initial)
     let saved = yasb.home.read_file("${s.home}/blood-clock.json") ?? "{}"
     if !qt.json("clockData", saved) { let _ = qt.json("clockData", "{}") }
@@ -37,14 +38,19 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     let last = std.sys.Clock.now() / 1_000_000
     let looked = last
     let sampled = last
-    while qt.wait(rest(services.apps.levels, services.apps.quick, last)) {
+    // When to let go of the memory that opening the bars took; 0 for done
+    let calm = last + 5000
+    // Something woke it too soon after the last look, so the next one comes as soon as it may
+    let early = false
+    while qt.wait(rest(services.apps.levels, services.apps.quick, last, if early { 15 } else { s.rest(pipe.busy()) })) {
         let clock = std.sys.Clock.now()
         let now = clock / 1_000_000
         publish_levels(mut services.apps.levels, clock)
         publish_answers(mut services.apps.quick, now)
         // A visualizer draws more often than the rest needs a look
         let first = qt.next()
-        if first is .None && now < last + 50 { continue }
+        if first is .None && now < last + (if s.rest(false) == 15 { 15u64 } else { 50 }) { early = true; continue }
+        early = false
         let before = s.next_id
         let before_count = s.bars.len()
         if pipe.look() is .Some(cmd) { s.obey(cmd.clone()) }
@@ -64,10 +70,19 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
         }
         if s.quit { break }
         if now >= looked + 1000 {
-            if s.stale() { let _ = s.load() }
+            if s.due(now) && s.stale() { let _ = s.load() }
             looked = now
         }
         let reload = before != s.next_id || before_count != s.bars.len()
+        if reload {
+            use_only_needed(mut s)
+            calm = now + 5000
+        }
+        if calm != 0 && now >= calm {
+            qt.trim()
+            yasb.win.page_out()
+            calm = 0
+        }
         if s.measure(now) || reload { dirty = true }
         publish_due(mut services, mut s, now, reload)
         if reload || now >= sampled + 2000 {

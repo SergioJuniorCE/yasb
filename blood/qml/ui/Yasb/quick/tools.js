@@ -1,7 +1,6 @@
 .pragma library
 .import "shared.js" as S
 .import "lists.js" as Lists
-.import "emoji.js" as Emoji
 // Emoji, city times, developers' and network tools.
 
 function emoji(host, config) {
@@ -23,7 +22,7 @@ function emoji(host, config) {
             if (!query) return Object.keys(pins()).map(char => row(char, pins()[char], "Pinned emoji - press Enter to copy"))
                 .concat({ title: "Emoji Search", description: "Type a name to search emojis - e.g. smile, heart, fire", icon })
             const q = query.toLowerCase(), kept = pins()
-            const found = Emoji.ALL.filter(e => e.name.toLowerCase().includes(q) || e.aliases.concat(e.tags).some(word => word.toLowerCase().includes(q)))
+            const found = host.emoji().filter(e => e.name.toLowerCase().includes(q) || e.aliases.concat(e.tags).some(word => word.toLowerCase().includes(q)))
             return found.filter(e => (e.emoji in kept)).concat(found.filter(e => !(e.emoji in kept))).slice(0, config.most)
                 .map(e => row(e.emoji, e.name, `${e.group}${(e.emoji in kept) ? " - pinned" : ""} - press Enter to copy`))
         }

@@ -90,6 +90,20 @@ priv fn layouts(s: yasb.runtime.State) -> str needs { std.sys.Fs } {
     "[${std.text.join(bars, ",")}]"
 }
 
+/// The original widgets get these from the services, so only a widget with a YAML file needs them measured.
+priv fn use_only_needed(mut s: yasb.runtime.State) needs { std.sys.Fs } {
+    let home = s.home.clone()
+    for bar in mut s.bars {
+        for item in mut bar.widgets {
+            let spare = match item.widget.settings.kind {
+                .Clock | .Disk | .Language | .Volume | .Microphone | .PowerPlan => true
+                _ => false
+            }
+            item.used = !spare || ((try std.sys.Fs.exists("$home/widgets/${item.widget.name}.yaml")).ok() ?? false)
+        }
+    }
+}
+
 priv fn readings(s: yasb.runtime.State) -> str {
     let bars: Vec<str> = []
     for bar in s.bars {

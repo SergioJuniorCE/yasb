@@ -157,6 +157,7 @@ void watchKeys(HANDLE ready) {
             const HMONITOR monitor = target(held[i].where);
             const std::lock_guard guard(keyLock);
             pressed.push_back({i, false, monitor});
+            yasb::wake();
         }
     }
 }

@@ -1,9 +1,12 @@
 /// The program: one instance, one loop over every bar.
 namespace yasb.app
 
-priv const TICK_MS: u64 = 100
+/// The least time between two looks at everything.
+priv const TICK_MS: u64 = 15
 /// How often to look at the config files and the monitors.
 priv const LOOK_MS: u64 = 1000
+/// How long after the bars opened they have settled, as in YASB 3.
+priv const CALM_MS: u64 = 5000
 
 /// Registers the bars' fonts, one slot for each family, and falls back to Windows 10's icon font.
 priv fn set_fonts(mut r: ui.app.Runner<u64, Msg>, mut s: yasb.runtime.State, mut families: Vec<str>) needs { ui.WindowHost } {
@@ -56,17 +59,30 @@ priv fn run(mut s: yasb.runtime.State) -> u8 needs { ui.WindowHost, yasb.win.Raw
     let families: Vec<str> = []
     let ticked: u64 = 0
     let looked: u64 = 0
+    // When to let go of the memory that opening the bars took
+    let calm: u64 = 0
+    // A timer of the window loop would draw the bars every time, so only its wait ends
+    r.set_idle_wait_ms(0)
     while r.next(mut s, shell, draw, update) {
         let now = std.sys.Clock.now() / 1_000_000
-        if ticked != 0 && now < ticked + TICK_MS { continue }
+        // A click changes how wide its widget is
+        let unfit = false
+        for bar in s.bars { if !bar.fitted { unfit = true } }
+        if !unfit && ticked != 0 && now < ticked + TICK_MS { continue }
+        if calm == 0 { calm = now + CALM_MS }
+        if now >= calm && calm != 1 {
+            yasb.win.page_out()
+            calm = 1
+        }
         let passed = if ticked == 0 { 0 } else { now - ticked }
         ticked = now
         if pipe.look() is .Some(command) { s.obey(command.clone()) }
         if s.quit { r.request_quit() }
         if now >= looked + LOOK_MS {
-            if looked != 0 && s.stale() {
+            if s.due(now) && looked != 0 && s.stale() {
                 s.log.say("Reloading, the config or the monitors changed")
                 let errs = s.load()
+                calm = now + CALM_MS
                 if !errs.none() { yasb.win.alert("YASB kept its old config", std.text.join(errs.lines, "\n")) }
             }
             looked = now
@@ -75,6 +91,7 @@ priv fn run(mut s: yasb.runtime.State) -> u8 needs { ui.WindowHost, yasb.win.Raw
         set_fonts(mut r, mut s, mut families)
         if fit(mut r, mut s) { looks = true }
         if s.arrange(passed) || looks { r.invalidate_all() }
+        r.set_idle_wait_ms(s.rest(pipe.busy()))
     }
     s.close()
     pipe.close()

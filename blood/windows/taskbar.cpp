@@ -265,7 +265,15 @@ LRESULT CALLBACK listener(HWND hwnd, UINT message, WPARAM what, LPARAM data) {
         }
     }
     ++events;
+    yasb::wake();
     return 0;
+}
+// What the shell doesn't tell: windows that show, hide, minimize, or change desktops.
+void CALLBACK windowChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD) {
+    if (object != OBJID_WINDOW || child != CHILDID_SELF || !window || GetAncestor(window, GA_ROOT) != window ||
+        GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return;
+    ++events;
+    yasb::wake();
 }
 void watchShell() {
     WNDCLASSW type{};
@@ -276,6 +284,10 @@ void watchShell() {
     // Never shown. A message-only window would get no shell messages
     const HWND hwnd = CreateWindowExW(WS_EX_TOOLWINDOW, type.lpszClassName, L"", WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
     if (!hwnd || !RegisterShellHookWindow(hwnd)) return;
+    const auto follow = [](DWORD first, DWORD last) { SetWinEventHook(first, last, nullptr, windowChanged, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS); };
+    follow(EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND);
+    follow(EVENT_OBJECT_SHOW, EVENT_OBJECT_HIDE);
+    follow(EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED);
     for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;) DispatchMessageW(&m);
 }
 

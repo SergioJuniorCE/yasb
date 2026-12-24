@@ -109,8 +109,8 @@ pub fn tray_refresh() needs { Raw } { if std.os.target() is .Windows { Raw.tray_
 
 pub fn desktop_rows() -> Vec<Vec<str>> needs { Raw } {
     if !(std.os.target() is .Windows) { return [] }
-    let data = bytes(65536)
-    let size = Raw.desktops(mut data, 65536)
+    let data = bytes(16384)
+    let size = Raw.desktops(mut data, 16384)
     received(data, size)
 }
 pub fn order_desktop(o: DesktopOrder) needs { Raw } {

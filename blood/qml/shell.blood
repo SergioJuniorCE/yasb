@@ -64,7 +64,7 @@ priv fn publish_shell(mut v: Shell, vault: str, s: yasb.runtime.State, now: u64,
         }
     }
     if enabled(s, .WindowsDesktops) && (reload || now >= v.desktops_due) {
-        v.desktops_due = now + 200
+        v.desktops_due = now + 150
         let d = yasb.win.desktops_json(yasb.win.desktop_rows())
         publish("desktops", mut v.desktops_sent, d.0.clone())
         publish("desktopState", mut v.state_sent, d.1.clone())

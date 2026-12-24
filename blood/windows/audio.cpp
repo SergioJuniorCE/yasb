@@ -9,6 +9,8 @@
 #include <cstddef>
 #include <cwchar>
 
+extern "C" unsigned yasb_audio_changes();
+
 namespace {
 using Microsoft::WRL::ComPtr;
 struct Row {
@@ -112,6 +114,12 @@ unsigned sessions(IMMDevice* device, unsigned action, unsigned value, PCWSTR key
 extern "C" unsigned yasb_audio(unsigned input, unsigned action, unsigned value,
                                PCWSTR target, Row* rows, unsigned cap) {
     if (!rows || !cap || !target || value > 100) return 0;
+    // Only the volume, and Windows said nothing changed since. Called from one thread
+    static struct { unsigned changes; Row row; } known[2];
+    const unsigned changes = yasb_audio_changes();
+    auto& last = known[input ? 1 : 0];
+    const bool brief = action == Sample && cap == 1;
+    if (brief && changes && last.changes == changes) { rows[0] = last.row; return 1; }
     Apartment apartment;
     if (FAILED(apartment.result) && apartment.result != RPC_E_CHANGED_MODE) return 0;
     ComPtr<IMMDeviceEnumerator> api;
@@ -152,5 +160,6 @@ extern "C" unsigned yasb_audio(unsigned input, unsigned action, unsigned value,
             rows[0].muted = muted;
         }
     }
+    if (brief) last = {changes, rows[0]};
     return input || n == cap ? n : sessions(device.Get(), action, value, target, rows, n, cap);
 }

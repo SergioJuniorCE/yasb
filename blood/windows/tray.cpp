@@ -104,6 +104,7 @@ void take(const Sent& s) {
         if (s.flags & NIF_STATE) i.state = (i.state & ~s.mask) | (s.state & s.mask);
     }
     ++changes;
+    yasb::wake();
 }
 LRESULT CALLBACK trayProc(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     static const UINT created = RegisterWindowMessageW(L"TaskbarCreated");
@@ -113,7 +114,7 @@ LRESULT CALLBACK trayProc(HWND hwnd, UINT message, WPARAM w, LPARAM l) {
     }
     if (message == WM_TIMER) {
         // Explorer's comes back to the front now and then
-        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (FindWindowW(L"Shell_TrayWnd", nullptr) != hwnd) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         return 0;
     }
     if (message == WM_COPYDATA) {
@@ -151,7 +152,7 @@ void watchTray() {
     // Apps running as administrator, and the reverse
     for (const UINT m : {UINT(WM_COPYDATA), RegisterWindowMessageW(L"TaskbarCreated")}) ChangeWindowMessageFilterEx(own, m, MSGFLT_ALLOW, nullptr);
     SetWindowPos(own, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-    SetTimer(own, 1, 100, nullptr);
+    SetTimer(own, 1, 200, nullptr);
     askApps();
     for (MSG m; GetMessageW(&m, nullptr, 0, 0) > 0;) DispatchMessageW(&m);
 }

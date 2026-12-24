@@ -58,6 +58,13 @@ pub fn foreground_app() -> u64 needs { Raw } {
     }
 }
 
+/// Changes when what `keyboards` answers about this window can have, short of a layout being installed.
+pub fn keyboard_mark(hwnd: u64) -> u64 needs { Raw } {
+    if !(std.os.target() is .Windows) { return 0 }
+    let pid: u32 = 0
+    Raw.keyboard_layout(Raw.window_thread(hwnd, mut pid))
+}
+
 pub fn caps_lock() -> bool needs { Raw } {
     if std.os.target() is .Windows { (Raw.key_state(20) & 1) != 0 } else { false }
 }

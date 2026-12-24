@@ -260,6 +260,7 @@ void read() {
     c.allowed = allowed;
     c.items = std::move(items);
     ++changes;
+    yasb::wake();
 }
 // A burst of changes is read once
 void readSoon() { if (!readWaits.exchange(true)) worker().submit([] { Sleep(100); readWaits = false; read(); }); }

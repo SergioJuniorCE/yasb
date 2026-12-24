@@ -12,8 +12,8 @@ Lock {
       name: "qt"
       url: "https://github.com/SergioJuniorCE/blood-qt.git"
       version: "0.1.0"
-      commit: "33c1ebbb201de329604f63ea4da97ddde7d1144b"
-      hash: "blake3:d8be2036c13f9a198292eb76f661e9a84a627a4e18dca7ddfe45839eb6c2fe52"
+      commit: "3b430c8ff031612e25fdab9705212380d3cc07b3"
+      hash: "blake3:6f7c70053219b1a1eddb7fb6eae806af3ae7e37541c42ff9abdb7b6a5c92c2d4"
       path: "qt"
       allow_ffi: true
     }

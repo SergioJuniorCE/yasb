@@ -26,6 +26,9 @@ pub fn Server.open() -> Server needs { Raw } {
     Server { pipe: if pipe == INVALID { 0 } else { pipe } }
 }
 
+/// Whether a client is being answered, which takes a few looks.
+pub fn Server.busy(s: Server) -> bool { s.connected }
+
 pub fn Server.is_open(s: Server) -> bool { s.pipe != 0 }
 
 priv fn Server.hang_up(mut s: Server) -> Option<yasb.Command> needs { Raw } {

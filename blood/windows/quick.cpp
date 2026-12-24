@@ -821,6 +821,7 @@ extern "C" void yasb_quick_ask(unsigned id, PCWSTR what, PCWSTR with) {
         if (!told) return;
         const std::lock_guard guard(lock);
         answers.push_back(std::move(r.text));
+        yasb::wake();
     };
     // The mouse asks often, and in order
     static yasb::Worker& picker = *new yasb::Worker;

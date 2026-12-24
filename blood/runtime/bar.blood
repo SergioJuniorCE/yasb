@@ -15,6 +15,8 @@ pub struct Bar {
     pub presence: yasb.Presence = yasb.Presence.new()
     /// 0 until the window is open
     pub hwnd: u64 = 0
+    /// How long the window has been awaited, in milliseconds
+    pub awaited: u64 = 0
     pub fonts: (u8, u8)
     /// Lengths of the left, center and right sections, in points
     pub sections: (i64, i64, i64)
@@ -28,6 +30,8 @@ pub struct Item {
     pub face: yasb.Face = yasb.Face { shown: false }
     /// How wide the text is, in points
     pub text_w: f32 = 0.0
+    /// False when nothing shows what this would measure
+    pub used: bool = true
 }
 
 pub struct State {
@@ -38,6 +42,9 @@ pub struct State {
     /// The files the bars were made from, to notice a change
     pub source: str = ""
     pub screens: Vec<yasb.win.Screen> = []
+    /// What Windows had told of when the files were last compared, and when that was
+    pub seen: u32 = 0
+    pub compared_ms: u64 = 0
     pub quit: bool = false
     /// Only the Qt executable can opt into running code from the config folder.
     pub user_qml: bool = false
@@ -105,6 +112,15 @@ priv fn read_config(home: str, mut errs: yasb.Issues) -> yasb.Config needs { std
         .Some(text) => yasb.parse_config(yasb.expand_env(text, { name => std.sys.Env.var(name) ?? "" }), mut errs)
         .None => { errs.add("$home/config.yaml", "could not be read"); yasb.Config {} }
     }
+}
+
+/// Whether to look at the files again: Windows said something changed, or it has been a while.
+pub fn State.due(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
+    let seen = yasb.win.surroundings(s.home)
+    if seen == s.seen && now_ms < s.compared_ms + 15000 { return false }
+    s.seen = seen
+    s.compared_ms = now_ms
+    true
 }
 
 /// Whether the config, a theme, a widget or the monitors changed since the bars were made.
@@ -204,7 +220,7 @@ pub fn State.measure(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
     let changed = false
     for bar in mut s.bars {
         for item in mut bar.widgets {
-            if now_ms < item.widget.due_ms { continue }
+            if !item.used || now_ms < item.widget.due_ms { continue }
             yasb.win.measure(mut item.widget, now_ms)
             // A clock turns over with the second, not up to a second late
             let every = if item.widget.settings.kind is .Clock { 200 } else { item.widget.settings.interval.to_u64() }
@@ -220,14 +236,27 @@ pub fn State.measure(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
     changed
 }
 
+/// Whether a bar comes and goes with the mouse.
+pub fn State.hiding(s: State) -> bool {
+    for bar in s.bars { if !(bar.config.auto_hide is .Never) { return true } }
+    false
+}
+
+/// How long the loop may rest, in milliseconds, when nothing wakes it.
+pub fn State.rest(s: State, talking: bool) -> u64 {
+    for bar in s.bars { if bar.hwnd == 0 && bar.awaited < 10000 { return 15 } }
+    if talking { 20 } else if s.hiding() { 100 } else { 250 }
+}
+
 /// Puts windows in place, keeps them there, and shows or hides them. True when one has to change.
 pub fn State.arrange(mut s: State, passed_ms: u64) -> bool needs { std.sys.Fs, yasb.win.Raw } {
     let changed = false
-    let (mouse_x, mouse_y) = yasb.win.mouse()
+    let hiding = s.hiding()
+    let (mouse_x, mouse_y) = if hiding { yasb.win.mouse() } else { (0i64, 0i64) }
     for bar in mut s.bars {
         if bar.hwnd == 0 {
             bar.hwnd = yasb.win.own_window(bar.title)
-            if bar.hwnd == 0 { continue }
+            if bar.hwnd == 0 { bar.awaited += passed_ms; continue }
             // The window stays hidden until here, so it never shows in the wrong place or takes the focus
             changed = true
             yasb.win.never_activate(bar.hwnd)
@@ -243,7 +272,9 @@ pub fn State.arrange(mut s: State, passed_ms: u64) -> bool needs { std.sys.Fs, y
         } else if yasb.win.rect_of(bar.hwnd) != bar.area {
             yasb.win.place(bar.hwnd, bar.area, bar.config.always_on_top)
         }
-        let crowd = yasb.win.crowd_on(bar.screen.area)
+        let crowd = if bar.config.hide_on_fullscreen || bar.config.auto_hide is .Maximized {
+            yasb.win.crowd_on(bar.screen.area, bar.config.auto_hide is .Maximized)
+        } else { yasb.win.Crowd {} }
         let was = bar.presence.shown
         let presence = bar.presence
         presence.update(bar.config, bar.area, bar.screen.area, yasb.Around { fullscreen: crowd.fullscreen, maximized: crowd.maximized, mouse_x, mouse_y }, passed_ms)

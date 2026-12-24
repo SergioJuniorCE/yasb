@@ -99,6 +99,8 @@ struct State { std::mutex lock; std::string text; bool started = false; };
 State& state() { static auto* s = new State; return *s; }
 
 void watch() {
+    // Without a graphics card there is nothing to count. One can still be plugged in
+    while (adapters().empty()) Sleep(30000);
     PDH_HQUERY query = nullptr;
     PDH_HCOUNTER engine = nullptr, dedicated = nullptr, shared = nullptr;
     if (PdhOpenQueryW(nullptr, 0, &query)) return;

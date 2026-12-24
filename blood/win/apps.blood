@@ -6,6 +6,8 @@ priv const TEXT_CAP: u32 = 262144
 priv fn bytes(n: u64) -> Vec<u8> { [0u8 for _ in 0..n] }
 priv fn received(data: Vec<u8>, size: u32) -> Vec<Vec<str>> { records(std.text.from_utf8_lossy(data[0..size.to_u64()])) }
 
+/// Goes up with every change. The first call starts watching.
+pub fn media_changes() -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.media_changes() } else { 0 } }
 pub fn media_rows() -> Vec<Vec<str>> needs { Raw } {
     if !(std.os.target() is .Windows) { return [] }
     let data = bytes(TEXT_CAP.to_u64())

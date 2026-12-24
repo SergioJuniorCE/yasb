@@ -47,6 +47,7 @@ struct Shared {
     std::vector<Order> orders;
     std::string text;
     std::map<unsigned, std::vector<uint8_t>> art;
+    unsigned changes = 1;
     bool started = false;
 };
 Shared& shared() { static auto* s = new Shared; return *s; }
@@ -225,6 +226,9 @@ class Watcher {
             if (p.art) art.emplace(p.art, p.image);
         }
         std::lock_guard hold(shared().lock);
+        if (shared().text == rows.text) return;
+        ++shared().changes;
+        yasb::wake();
         shared().text = std::move(rows.text);
         shared().art = std::move(art);
     }
@@ -256,7 +260,8 @@ public:
 };
 } // namespace
 
-extern "C" unsigned yasb_media(char* out, unsigned cap) {
+// Goes up with every change. The first call starts watching.
+extern "C" unsigned yasb_media_changes() {
     auto& s = shared();
     std::lock_guard hold(s.lock);
     if (!s.started) {
@@ -266,6 +271,11 @@ extern "C" unsigned yasb_media(char* out, unsigned cap) {
             Watcher().run();
         }).detach();
     }
+    return s.changes;
+}
+extern "C" unsigned yasb_media(char* out, unsigned cap) {
+    auto& s = shared();
+    std::lock_guard hold(s.lock);
     return yasb::give(s.text.data(), s.text.size(), out, cap);
 }
 extern "C" unsigned yasb_media_art(unsigned id, unsigned char* out, unsigned cap) {

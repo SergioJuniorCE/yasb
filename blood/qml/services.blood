@@ -1,6 +1,14 @@
 /// Publish each system service once, even with several bars on several screens.
 namespace yasb.qml
 
+/// What was last sent of the output or the input.
+priv struct Listened {
+    changes: u32 = 0
+    due: u64 = 0
+    /// Until when the apps' volumes are followed, as their popup was opened or used
+    until: u64 = 0
+}
+
 priv struct Services {
     disks: yasb.win.Disks = yasb.win.Disks.new()
     target: u64 = 0
@@ -11,6 +19,12 @@ priv struct Services {
     plans_due: u64 = 0
     network_start: u64 = 0
     interface: u64 = 0
+    adapter: yasb.win.Adapter = yasb.win.Adapter {}
+    adapter_due: u64 = 0
+    keyboard: u64 = 0
+    keyboard_due: u64 = 0
+    output: Listened = Listened {}
+    input: Listened = Listened {}
     apps: Apps = Apps {}
 }
 
@@ -50,7 +64,6 @@ priv fn publish_keyboard(target: u64) needs { yasb.win.Raw, qt.Host } {
         layouts.push(move row)
     }
     let _ = qt.json("layouts", "[${std.text.join(layouts, ",")}]")
-    qt.boolean("capsLock", yasb.win.caps_lock())
 }
 
 priv fn publish_traffic(mut services: Services, w: yasb.Widget, now: u64) needs { yasb.win.Raw, qt.Host } {
@@ -58,13 +71,20 @@ priv fn publish_traffic(mut services: Services, w: yasb.Widget, now: u64) needs 
         if services.interface != luid || services.network_start == 0 {
             services.interface = luid
             services.network_start = now
+            services.adapter_due = 0
         }
-        let a = yasb.win.adapter()
+        if now >= services.adapter_due {
+            services.adapter = yasb.win.adapter()
+            services.adapter_due = now + 10000
+        }
+        let a = services.adapter
         let r = w.rate
         let data = "{\"connected\":true,\"profileName\":${yasb.quoted(a.name)},\"adapterName\":${yasb.quoted(a.name)},\"ipAddress\":${yasb.quoted(a.ip)},\"isWifi\":${a.wifi},"
         data.push("\"downloadRate\":${yasb.fixed(r.down, 1)},\"uploadRate\":${yasb.fixed(r.up, 1)},")
-        data.push("\"sessionDownloaded\":${r.down_bytes},\"sessionUploaded\":${r.up_bytes},\"sessionSeconds\":${(now - services.network_start) / 1000}}")
+        data.push("\"sessionDownloaded\":${r.down_bytes},\"sessionUploaded\":${r.up_bytes}}")
         let _ = qt.json("traffic", data)
+        // Apart, so the rest stays as it is while nothing is sent
+        qt.number("trafficSeconds", ((now - services.network_start) / 1000).to_f64())
     } else {
         services.network_start = 0
         let _ = qt.json("traffic", "{}")
@@ -103,28 +123,43 @@ priv fn publish_reading(s: yasb.runtime.State, kind: yasb.Kind, mut services: Se
 /// Volume and Media both show the output's sessions.
 priv fn plays(s: yasb.runtime.State) -> bool { enabled(s, .Volume) || enabled(s, .Media) }
 
+/// Whether to read the sound now: Windows told of a change, a popup may be open, or it has been a while.
+priv fn listened(mut l: Listened, now: u64, reload: bool) -> bool needs { yasb.win.Raw } {
+    let changes = yasb.win.audio_changes()
+    if !reload && changes == l.changes && now < l.due { return false }
+    l.changes = changes
+    l.due = now + (if changes == 0 || now < l.until { 950u64 } else { 30000 })
+    true
+}
+
 priv fn publish_due(mut v: Services, mut s: yasb.runtime.State, now: u64, reload: bool) needs { yasb.win.Raw, qt.Host, std.sys.Fs, std.sys.Env } {
     publish_apps(mut v.apps, mut s, now, reload)
     if reload || now >= v.quick {
-        v.quick = now + 250
+        v.quick = now + 200
         publish_reading(s, .ActiveWindow, mut v, now)
         if enabled(s, .Language) {
             let front = yasb.win.foreground_app()
             if front != 0 { v.target = front }
-            publish_keyboard(v.target)
+            let mark = yasb.win.keyboard_mark(v.target)
+            qt.boolean("capsLock", yasb.win.caps_lock())
+            if reload || mark != v.keyboard || now >= v.keyboard_due {
+                v.keyboard = mark
+                v.keyboard_due = now + 3000
+                publish_keyboard(v.target)
+            }
         }
     }
     if reload || now >= v.second {
-        v.second = now + 1000
+        v.second = now + 950
         publish_reading(s, .NetworkTraffic, mut v, now)
-        if plays(s) { publish_audio(mut v.apps, false, .Sample) }
-        if enabled(s, .Microphone) { publish_audio(mut v.apps, true, .Sample) }
         publish_reading(s, .Bin, mut v, now)
         publish_reading(s, .Battery, mut v, now)
         if enabled(s, .Battery) { qt.boolean("saver", yasb.win.saver_active()) }
     }
+    if plays(s) && listened(mut v.output, now, reload) { publish_audio(mut v.apps, false, .Sample) }
+    if enabled(s, .Microphone) && listened(mut v.input, now, reload) { publish_audio(mut v.apps, true, .Sample) }
     if reload || now >= v.slow {
-        v.slow = now + 2000
+        v.slow = now + 1950
         if enabled(s, .Disk) { publish_drives(mut v.disks) }
     }
     if reload || now >= v.plans_due {
@@ -141,6 +176,7 @@ priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, n
         if !(if input { enabled(s, .Microphone) } else { plays(s) }) { return }
         if yasb.win.audio_command(message[start..message.len()]) is .Some(cmd) {
             publish_audio(mut v.apps, input, cmd)
+            if input { v.input.until = now + 60000; v.input.due = now + 950 } else { v.output.until = now + 60000; v.output.due = now + 950 }
         }
     } else if message.starts_with("plan ") && enabled(s, .PowerPlan) {
         let ok = yasb.win.select_plan(message[5..message.len()])
@@ -150,6 +186,7 @@ priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, n
         let _ = yasb.win.switch_keyboard(v.keyboard_target, message[9..message.len()])
         v.keyboard_target = 0
         v.quick = 0
+        v.keyboard_due = 0
     } else if message.starts_with("clock-save ") && message.len() < 60000 {
         let data = message[11..message.len()]
         if (try std.json.Value.parse(data)).is_ok() {
@@ -160,8 +197,8 @@ priv fn handle_event(mut v: Services, mut s: yasb.runtime.State, message: str, n
     } else {
         match message {
             "plans-refresh" => v.plans_due = 0
-            "keyboard-remember" => { v.keyboard_target = v.target; v.quick = 0 }
-            "keyboard-refresh" => v.quick = 0
+            "keyboard-remember" => { v.keyboard_target = v.target; v.quick = 0; v.keyboard_due = 0 }
+            "keyboard-refresh" => { v.quick = 0; v.keyboard_due = 0 }
             "traffic-reset" | "traffic-refresh" => {
                 for bar in mut s.bars {
                     for item in mut bar.widgets {

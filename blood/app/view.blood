@@ -4,7 +4,6 @@ namespace yasb.app
 
 @derive(Copy, Eq)
 pub enum Msg {
-    Tick
     Click { bar: u64, item: u64 }
 }
 
@@ -106,13 +105,10 @@ pub fn shell(s: yasb.runtime.State, mut sh: ui.app.Shell<u64, Msg>) {
             theme: if bar.theme.dark { .Dark } else { .Light }
         })
     }
-    sh.every("tick", std.time.millis(100), .Tick)
 }
 
 pub fn update(mut s: yasb.runtime.State, move msg: Msg, mut _cmds: ui.Cmds<Msg>) {
     match msg {
-        // The work is between turns, where the services are; this only wakes the loop
-        .Tick => {}
         .Click { bar, item } => s.click(bar, item)
     }
 }

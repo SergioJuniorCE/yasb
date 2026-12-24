@@ -65,6 +65,12 @@ QtObject {
         readonly property var windows: Array.from(Blood.state.windows ?? [])
         onAppsChanged: refresh()
 
+        // A quarter of a megabyte of script, so it waits for the first search
+        property var emojis: null
+        function emoji() {
+            if (!emojis) emojis = Qt.createComponent(Qt.resolvedUrl("quick/Emoji.qml")).createObject(root)
+            return emojis?.all ?? []
+        }
         function ask(what, args, done) { return QuickAnswers.ask(what, args, done) }
         function send(message) { if (!Blood.state.testing) Blood.send(message) }
         function refresh() { again.restart() }

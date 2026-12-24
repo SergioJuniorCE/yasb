@@ -68,8 +68,8 @@ pub fn presses(rows: Vec<Vec<str>>) -> Vec<Press> {
 }
 pub fn pressed() -> Vec<Press> needs { Raw } {
     if !(std.os.target() is .Windows) { return [] }
-    let data = bytes(16384)
-    let size = Raw.hotkeys_pressed(mut data, 16384)
+    let data = bytes(2048)
+    let size = Raw.hotkeys_pressed(mut data, 2048)
     presses(received(data, size))
 }
 

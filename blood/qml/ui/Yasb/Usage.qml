@@ -31,6 +31,9 @@ QtObject {
     onNetworkChanged: {
         if (!network?.connected) { previous = null; return }
         const prior = previous
+        // The charts follow once a minute, as in YASB 3. The counters add up, so nothing is lost in between
+        if (prior && prior.adapterName === network.adapterName && Date.now() - updatedAt < 60000
+            && network.sessionDownloaded >= prior.sessionDownloaded) return
         previous = network
         updatedAt = Date.now()
         const date = new Date(updatedAt)

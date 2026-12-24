@@ -165,6 +165,14 @@ pub shareable extern service Raw {
     @target(os = "windows")
     fn audio(input: u32, action: u32, value: u32, @ptr target: [u16], @ptr mut rows: [u64], cap: u32) -> u32 = "yasb_audio";
     @target(os = "windows")
+    fn audio_changes() -> u32 = "yasb_audio_changes";
+    @target(os = "windows")
+    fn surroundings(@ptr home: [u16]) -> u32 = "yasb_surroundings";
+    @target(os = "windows")
+    fn page_out() = "yasb_page_out";
+    @target(os = "windows")
+    fn media_changes() -> u32 = "yasb_media_changes";
+    @target(os = "windows")
     fn ip_table(@ptr mut table: [u64], mut size: u32, order: i32) -> u32 = "GetIpAddrTable";
     @target(os = "windows")
     fn drive_mask() -> u32 = "GetLogicalDrives";

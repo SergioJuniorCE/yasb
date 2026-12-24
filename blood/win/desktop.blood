@@ -133,7 +133,14 @@ priv fn is_shell(class: str) -> bool {
     }
 }
 
-pub fn crowd_on(area: yasb.Rect) -> Crowd needs { Raw } {
+/// Goes up when the config folder, Windows' colours or the monitors may have changed. The first call starts watching.
+pub fn surroundings(home: str) -> u32 needs { Raw } { if std.os.target() is .Windows { Raw.surroundings(wide(home)) } else { 0 } }
+
+/// Lets other programs have the memory that starting took. For once the bars have settled.
+pub fn page_out() needs { Raw } { if std.os.target() is .Windows { Raw.page_out() } }
+
+/// `maximized` is only looked for when asked, as it goes through every window.
+pub fn crowd_on(area: yasb.Rect, maximized: bool) -> Crowd needs { Raw } {
     let out = Crowd {}
     if !(std.os.target() is .Windows) { return out }
     let monitor = monitor_in(area)
@@ -143,6 +150,7 @@ pub fn crowd_on(area: yasb.Rect) -> Crowd needs { Raw } {
         let _ = Raw.window_thread(front, mut pid)
         out.fullscreen = pid != Raw.process_id() && !is_shell(class_of(front))
     }
+    if !maximized { return out }
     let hwnd = Raw.top_window(0)
     // The limit is for a list that changes while we walk it
     for _ in 0..2000u64 {
