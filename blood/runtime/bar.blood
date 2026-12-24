@@ -109,9 +109,29 @@ priv fn theme_file(home: str, name: str) -> Option<str> needs { std.sys.Fs } {
     if name.is_empty() { .None } else { yasb.home.read_file("$home/themes/$name.yaml") }
 }
 
+/// Where the order widgets were dragged into is kept.
+priv const ORDER: str = "blood-order.txt"
+
+/// Puts a bar's widgets in another order, on every monitor it is on.
+pub fn State.reorder(mut s: State, id: u64, text: str) needs { std.sys.Fs, std.sys.Env, yasb.win.Raw } {
+    let saved = yasb.home.read_file("${s.home}/$ORDER") ?? ""
+    let next = ""
+    for bar in s.bars {
+        if bar.id != id { continue }
+        let widgets = yasb.moved(bar.config.widgets, text) ?? return
+        next = yasb.save_order(saved, bar.config.name, bar.config.widgets, widgets)
+    }
+    if next == saved { return }
+    if (try std.sys.Fs.write_atomic("${s.home}/$ORDER", std.bytes.of_str(next))).is_ok() { let _ = s.load() } else { s.log.say("Could not save the widgets' order") }
+}
+
 priv fn read_config(home: str, mut errs: yasb.Issues) -> yasb.Config needs { std.sys.Fs, std.sys.Env } {
     match yasb.home.read_file("$home/config.yaml") {
-        .Some(text) => yasb.parse_config(yasb.expand_env(text, { name => std.sys.Env.var(name) ?? "" }), mut errs)
+        .Some(text) => {
+            let config = yasb.parse_config(yasb.expand_env(text, { name => std.sys.Env.var(name) ?? "" }), mut errs)
+            yasb.apply_order(mut config, yasb.home.read_file("$home/$ORDER") ?? "")
+            config
+        }
         .None => { errs.add("$home/config.yaml", "could not be read"); yasb.Config {} }
     }
 }

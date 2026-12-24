@@ -19,7 +19,10 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
     let items: Vec<str> = []
     let theme_file = s.qml_file("themes", c.theme)
     let next: u64 = 0
+    let place: u64 = 0
     for placed in c.widgets {
+        let here = place
+        place += 1
         let file = s.qml_file("widgets", placed.widget)
         let i = next
         let present = i < bar.widgets.len() && bar.widgets[i].widget.name == placed.widget
@@ -73,7 +76,7 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
             }
         }
         let color = if present { match bar.widgets[i].widget.settings.color { .Some(p) => paint(p), .None => "null" } } else { "null" }
-        items.push("{\"slot\":\"$slot\",\"file\":${yasb.quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
+        items.push("{\"slot\":\"$slot\",\"place\":$here,\"file\":${yasb.quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
     }
     let auto_size = c.length is .Auto
     let out = "{\"id\":${bar.id},\"name\":${yasb.quoted(c.name)},\"screen\":${yasb.quoted(bar.screen.name)},\"edge\":\"$edge\","

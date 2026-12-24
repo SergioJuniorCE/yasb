@@ -59,6 +59,10 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
             first = qt.next()
             if message == "stop" { return 0 }
             if message == "reload" { let _ = s.load() }
+            if message.starts_with("order ") {
+                let order = message.split(" ")
+                if order.len() == 3 { if (try std.num.parse_u64(order[1])).ok() is .Some(id) { s.reorder(id, order[2]) } }
+            }
             handle_event(mut services, mut s, message, now)
             action(mut s, message)
             if message == "autostart on" || message == "autostart off" {

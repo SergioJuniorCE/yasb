@@ -1,0 +1,77 @@
+/// The order widgets were dragged into. It stays apart from the config, which nobody but its owner writes, and
+/// lasts until the config lists other widgets or lists them differently.
+namespace yasb
+
+/// `0:Clock,2:Cpu`: the slot and the widget.
+priv fn order_of(widgets: Vec<Placed>) -> str {
+    let out: Vec<str> = []
+    for w in widgets {
+        let slot = match w.slot { .Start => "0", .Center => "1", .End => "2" }
+        out.push("$slot:${w.widget}")
+    }
+    std.text.join(out, ",")
+}
+
+priv fn read_order(text: str) -> Vec<Placed> {
+    let out: Vec<Placed> = []
+    for part in text.split(",") {
+        let at = (try std.text.split_once(part, ":")).ok() ?? continue
+        let slot: Slot = match at.before { "0" => .Start, "1" => .Center, "2" => .End, _ => continue }
+        out.push(Placed { slot, widget: at.after.clone() })
+    }
+    out
+}
+
+/// Each line is a bar, how its config had the widgets, and how they are now, with tabs between.
+pub fn apply_order(mut config: Config, saved: str) {
+    for line in saved.split("\n") {
+        let part = line.split("\t")
+        if part.len() != 3 { continue }
+        for bar in mut config.bars {
+            if bar.name == part[0] && order_of(bar.widgets) == part[1] { bar.widgets = read_order(part[2]) }
+        }
+    }
+}
+
+/// `text` is `slot:place` for each widget, by its place in the bar now. `None` unless it makes sense.
+pub fn moved(widgets: Vec<Placed>, text: str) -> Option<Vec<Placed>> {
+    let out: Vec<Placed> = []
+    let used: Vec<u64> = []
+    for part in text.split(",") {
+        let at = (try std.text.split_once(part, ":")).ok() ?? return .None
+        let place = (try std.num.parse_u64(at.after)).ok() ?? return .None
+        let slot: Slot = match at.before {
+            "left" | "top" => .Start
+            "center" => .Center
+            "right" | "bottom" => .End
+            _ => return .None
+        }
+        if place >= widgets.len() { return .None }
+        for u in used { if u == place { return .None } }
+        used.push(place)
+        out.push(Placed { slot, widget: widgets[place].widget.clone() })
+    }
+    // Widgets that are not drawn stay in the bar too
+    for i in 0..widgets.len() {
+        let known = false
+        for u in used { if u == i { known = true } }
+        if !known { out.push(Placed { slot: widgets[i].slot, widget: widgets[i].widget.clone() }) }
+    }
+    .Some(out)
+}
+
+/// The saved lines with this bar's new order in place of its old one.
+pub fn save_order(saved: str, name: str, now: Vec<Placed>, next: Vec<Placed>) -> str {
+    let first = order_of(now)
+    let out = ""
+    for line in saved.split("\n") {
+        let part = line.split("\t")
+        if part.len() != 3 { continue }
+        if part[0] != name { out.push("$line\n"); continue }
+        // Moved before, so the config still has the order from before that
+        if part[2] == first { first = part[1].clone() }
+    }
+    let last = order_of(next)
+    if last != first { out.push("$name\t$first\t$last\n") }
+    out
+}

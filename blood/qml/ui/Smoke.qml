@@ -533,7 +533,23 @@ Item {
         connectChecks(Array.from(widgets).slice(26, 29).map(slot => slot.item))
         upkeepChecks(Array.from(widgets).slice(29, 33).map(slot => slot.item))
         quickChecks(widgets[33].item)
+        orderChecks()
         Qt.callLater(() => Blood.send("smoke-ok"))
+    }
+    function orderChecks() {
+        const win = bar.Window.window, before = win.items.map(item => item.place)
+        win.arranging = true
+        const loader = Array.from(bar.parent.children).find(child => child instanceof Loader && child.item instanceof Arranger)
+        verify("reordering", !!loader)
+        const arranger = loader.item, all = arranger.shown()
+        verify("widgets to reorder", all.length > 2 && all.every(widget => widget.place >= 0 && widget.name && widget.to > widget.from))
+        verify("the nearest place", arranger.nearest(all[1].from - 1).before === all[1].place)
+        arranger.place(before[1], { slot: win.items[0].slot, before: before[0] })
+        verify("a dragged widget", win.items[0].place === before[1] && win.items[1].place === before[0] && win.items.length === before.length)
+        arranger.place(before[1], { slot: "right", before: -1 })
+        verify("a widget in another slot", win.items[before.length - 1].place === before[1] && win.items[before.length - 1].slot === "right")
+        arranger.done(false)
+        verify("a cancelled order", !win.arranging && win.items.map(item => item.place).join() === before.join())
     }
     Timer {
         id: timer

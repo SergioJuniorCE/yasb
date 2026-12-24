@@ -19,6 +19,10 @@ Instantiator {
         color: "transparent"
         visible: sample?.visible ?? false
         signal pressed(point position)
+        // As the config has them, or as they are being dragged
+        property var items: modelData.items
+        property bool arranging: false
+        readonly property Item shownBar: bar
 
         function localFile(path) {
             const normalized = path.replace(/\\/g, "/").replace(/^\/\/?\?\//, "")
@@ -50,14 +54,14 @@ Instantiator {
         function slots() {
             const slots = {}
             const vertical = modelData.edge === "left" || modelData.edge === "right"
-            for (const item of modelData.items) {
+            for (const item of items) {
                 const kind = item.kind
                 const path = kind === "Face" ? "Face.qml"
                     : vertical && !["Clock", "Bin", "ActiveWindow", "Taskbar", "Systray", "WindowsDesktops", "Launchpad", "KomorebiWorkspaces",
                         "Network", "Bluetooth", "Notifications", "Updates", "Logitech", "QuickLaunch"].includes(kind) ? "SideMonitor.qml"
                     : "Yasb/Widgets/" + kind + "/" + kind + ".qml"
                 if (!slots[item.slot]) slots[item.slot] = []
-                slots[item.slot].push({ index: item.index, color: item.color, name: kind, url: item.file ? localFile(item.file) : Qt.resolvedUrl(path) })
+                slots[item.slot].push({ place: item.place, index: item.index, color: item.color, name: kind, url: item.file ? localFile(item.file) : Qt.resolvedUrl(path) })
             }
             return slots
         }
@@ -82,6 +86,21 @@ Instantiator {
             TapHandler {
                 acceptedButtons: Qt.AllButtons
                 onPressedChanged: if (pressed) win.pressed(point.position)
+            }
+        }
+
+        Loader {
+            anchors.fill: parent
+            active: win.arranging
+            sourceComponent: Arranger {
+                bar: win.shownBar
+                items: win.items
+                onMoved: items => win.items = items
+                onDone: keep => {
+                    win.arranging = false
+                    if (keep) Blood.send("order " + win.modelData.id + " " + win.items.map(item => item.slot + ":" + item.place).join(","))
+                    else win.items = win.modelData.items
+                }
             }
         }
 

@@ -33,6 +33,9 @@ Run `.\yasbc.exe stop` before switching builds.
   accepts those names and shows nothing for them. Click a label in the Blood UI build to switch
   between its normal and alternate text.
 - Bars reload when the config, a theme, a widget file, the monitors or Windows' colours change.
+- Widgets change places by dragging: right-click an empty part of the bar and choose **Reorder Widgets** (Qt build).
+  The order is kept in `blood-order.txt` in the config folder, and `config.yaml` is never written. Once its `widgets`
+  change, they are shown as it lists them again.
 - `yasbc stop | enable-autostart [--user-qml] | disable-autostart | reload | show-bar | hide-bar | toggle-bar [--screen NAME] | monitor-info | readings`.
   `readings` prints what every widget measures, without a bar.
 

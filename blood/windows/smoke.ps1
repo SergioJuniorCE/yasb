@@ -250,6 +250,38 @@ bars:
                 }
             }
         }
+        # Widgets dragged into another order
+        Set-Content $config "bars:`n  order:`n    widgets: { left: [Clock, Cpu, Memory] }"
+        $number++
+        Wait-For 'the bar to reorder is visible' { [Native.Win]::IsWindowVisible((Bar $number)) }
+        Start-Sleep 2
+        function Point-At($x, $y) { [Native.Win]::SetCursorPos($x, $y) | Out-Null; Start-Sleep -Milliseconds 150 }
+        $rect = Rect (Bar $number)
+        Point-At 600 ($rect.T + 20)
+        [Native.Win]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero)
+        [Native.Win]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        Shot 'order-menu'
+        Point-At 660 ($rect.T + 70)
+        [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        Point-At 30 ($rect.T + 20)
+        [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        foreach ($x in 60, 200, 400, 600, 800, 1000) { Point-At $x ($rect.T + 20) }
+        Shot 'order-drag'
+        [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep 1
+        Shot 'order-dropped'
+        $hint = Rect ([Native.Win]::FindWindowW([NullString]::Value, 'Reorder Widgets'))
+        Point-At ($hint.R - 120) (($hint.T + $hint.B) / 2)
+        [Native.Win]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+        [Native.Win]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+        $number++
+        Wait-For 'the new order is kept' { (Get-Content "$env:YASB_CONFIG_HOME/blood-order.txt" -ErrorAction SilentlyContinue) -eq "order`t0:Clock,0:Cpu,0:Memory`t0:Cpu,0:Memory,2:Clock" }
+        Wait-For 'the bar in its new order is visible' { [Native.Win]::IsWindowVisible((Bar $number)) }
+        Start-Sleep 1
+        Shot 'order-done'
         # Its tray stands in for Explorer's, which is the one that gives bars their space
         Set-Content $config "bars:`n  tray:`n    reserve_space: true`n    widgets: { center: [Systray, Clock] }"
         $number++

@@ -25,6 +25,11 @@ Window {
         }
         Button {
             width: parent.width
+            text: qsTr("Reorder Widgets")
+            onClicked: { menu.bar.Window.window.arranging = true; menu.close() }
+        }
+        Button {
+            width: parent.width
             text: Blood.state.autostart ? qsTr("Don't Start with Windows") : qsTr("Start with Windows")
             onClicked: { Blood.send(Blood.state.autostart ? "autostart off" : "autostart on"); menu.close() }
         }

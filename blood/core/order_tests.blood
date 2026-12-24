@@ -1,0 +1,36 @@
+namespace yasb
+
+priv fn bar(text: str) -> Config { Config { bars: [BarConfig { name: "main", widgets: read_order(text) }] } }
+
+test "a dragged widget stays where it was dropped" {
+    let c = bar("0:Clock,0:Cpu,2:Volume")
+    let next = moved(c.bars[0].widgets, "left:1,center:0,right:2") ?? []
+    assert order_of(next) == "0:Cpu,1:Clock,2:Volume"
+    let saved = save_order("", "main", c.bars[0].widgets, next)
+    apply_order(mut c, saved)
+    assert order_of(c.bars[0].widgets) == "0:Cpu,1:Clock,2:Volume"
+    // Once more, from there
+    let again = moved(c.bars[0].widgets, "left:0,right:2,right:1") ?? []
+    saved = save_order(saved, "main", c.bars[0].widgets, again)
+    let fresh = bar("0:Clock,0:Cpu,2:Volume")
+    apply_order(mut fresh, saved)
+    assert order_of(fresh.bars[0].widgets) == "0:Cpu,2:Volume,2:Clock"
+    // Back as it was leaves nothing to remember
+    let back = moved(fresh.bars[0].widgets, "left:2,left:0,right:1") ?? []
+    assert save_order(saved, "main", fresh.bars[0].widgets, back) == ""
+}
+
+test "an edited config wins over an old order" {
+    let c = bar("0:Clock,0:Memory")
+    apply_order(mut c, "main\t0:Clock,0:Cpu\t0:Cpu,0:Clock\nother\t0:Clock,0:Memory\t0:Memory,0:Clock\nbroken\n")
+    assert order_of(c.bars[0].widgets) == "0:Clock,0:Memory"
+}
+
+test "an order that makes no sense is refused" {
+    let w = read_order("0:Clock,0:Cpu")
+    assert moved(w, "left:0,left:0") is .None
+    assert moved(w, "left:7") is .None
+    assert moved(w, "above:0") is .None
+    // A widget that isn't drawn is not lost
+    assert order_of(moved(w, "right:1") ?? []) == "2:Cpu,0:Clock"
+}
