@@ -95,6 +95,14 @@ function Configure($name, $set) {
             '    widgets: { left: [active_window], center: [clock], right: [traffic, cpu, memory, disk, language, volume] }', 'widgets:') + ($types.Keys | ForEach-Object { "  ${_}: { type: yasb.$($types[$_]), options: {} }" }))
         return
     }
+    if ($name -match 'Python') {
+        # It shows no speeds unless told to, and Blood always does. So it gets a copy of the widget that shows them too
+        $widget = Join-Path $PSScriptRoot '../../src/core/qml/Yasb/Widgets/NetworkTraffic/NetworkTraffic.qml'
+        $text = (Get-Content -Raw $widget).Replace('property string label: ""', "property string label: `"$([char] 0x2193) {download_speed}  $([char] 0x2191) {upload_speed}`"")
+        if ($text.Contains('property string label: ""')) { throw 'The network widget has another label now' }
+        New-Item -ItemType Directory -Force "$folder/widgets/NetworkTraffic" | Out-Null
+        Set-Content "$folder/widgets/NetworkTraffic/NetworkTraffic.qml" $text
+    }
     $w = if ($set -eq 'common') { $common } else { $many }
     Set-Content "$folder/config.yaml" @"
 update_check: false
