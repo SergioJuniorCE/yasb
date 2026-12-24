@@ -137,7 +137,7 @@ priv fn read_config(home: str, mut errs: yasb.Issues) -> yasb.Config needs { std
 }
 
 /// Whether to look at the files again: Windows said something changed, or it has been a while.
-pub fn State.due(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
+priv fn State.due(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
     let seen = yasb.win.surroundings(s.home)
     // An editor empties a file before it writes it, and an empty config is a valid one
     if seen != s.seen {
@@ -148,6 +148,15 @@ pub fn State.due(mut s: State, now_ms: u64) -> bool needs { yasb.win.Raw } {
     s.settles_ms = 0
     s.compared_ms = now_ms
     true
+}
+
+/// Whether to load everything again.
+pub fn State.changed(mut s: State, now_ms: u64) -> bool needs { std.sys.Fs, std.sys.Env, yasb.win.Raw } {
+    let settled = s.settles_ms != 0
+    if !s.due(now_ms) || !s.stale() { return false }
+    // Found by the regular look, which may have come in the middle of a write too
+    if !settled { s.settles_ms = now_ms + 300 }
+    settled
 }
 
 /// Whether the config, a theme, a widget or the monitors changed since the bars were made.

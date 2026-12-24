@@ -72,7 +72,7 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
             dirty = true
         }
         if s.quit { break }
-        if s.due(now) && s.stale() { let _ = s.load() }
+        if s.changed(now) { let _ = s.load() }
         let reload = before != s.next_id || before_count != s.bars.len()
         if reload {
             use_only_needed(mut s)

@@ -75,13 +75,11 @@ priv fn run(mut s: yasb.runtime.State) -> u8 needs { ui.WindowHost, yasb.win.Raw
         ticked = now
         if pipe.look() is .Some(command) { s.obey(command.clone()) }
         if s.quit { r.request_quit() }
-        if s.due(now) {
-            if s.stale() {
-                s.log.say("Reloading, the config or the monitors changed")
-                let errs = s.load()
-                calm = now + CALM_MS
-                if !errs.none() { yasb.win.alert("YASB kept its old config", std.text.join(errs.lines, "\n")) }
-            }
+        if s.changed(now) {
+            s.log.say("Reloading, the config or the monitors changed")
+            let errs = s.load()
+            calm = now + CALM_MS
+            if !errs.none() { yasb.win.alert("YASB kept its old config", std.text.join(errs.lines, "\n")) }
         }
         let looks = s.measure(now)
         set_fonts(mut r, mut s, mut families)
