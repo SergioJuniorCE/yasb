@@ -26,6 +26,7 @@ unsigned yasb_power(unsigned);
 unsigned yasb_icon(unsigned long long, PCWSTR, unsigned, BYTE*, unsigned);
 unsigned yasb_secret(unsigned, BYTE*, unsigned, BYTE*, unsigned);
 unsigned yasb_gpu(char*, unsigned);
+void yasb_drive_speeds(double*);
 unsigned yasb_server_check(unsigned, PCWSTR, unsigned, unsigned, unsigned);
 unsigned yasb_server_results(char*, unsigned);
 unsigned yasb_media(char*, unsigned);
@@ -525,6 +526,26 @@ int wmain(int argc, wchar_t** argv) {
     }
     for (int i = 0; i < 12 && !waitFor([&] { return updates(1).starts_with("1\x1f" "0\x1f"); }); ++i) {}
     std::printf("Windows Update: %s\n", updates(1).substr(0, 2000).c_str());
+
+    // Something is written until the counters notice, on whichever drive has the temporary files
+    double speeds[52]{};
+    const auto asking = GetTickCount64();
+    yasb_drive_speeds(speeds);
+    expect(GetTickCount64() - asking < 100, "the drives' speeds don't keep the bar waiting");
+    const auto written = std::filesystem::temp_directory_path() / "speed.bin";
+    bool busy = false;
+    for (int i = 0; i < 40 && !busy; ++i) {
+        const HANDLE file = CreateFileW(written.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_WRITE_THROUGH, nullptr);
+        const std::string block(1 << 20, 'x');
+        DWORD done = 0;
+        for (int n = 0; n < 8; ++n) WriteFile(file, block.data(), DWORD(block.size()), &done, nullptr);
+        CloseHandle(file);
+        pump(500);
+        yasb_drive_speeds(speeds);
+        for (int drive = 0; drive < 26; ++drive) busy = busy || speeds[drive * 2 + 1] > 0;
+    }
+    DeleteFileW(written.c_str());
+    expect(busy, "a drive's speed is read");
 
     yasb_gpu(text, sizeof text);
     pump(2500);

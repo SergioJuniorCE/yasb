@@ -132,3 +132,16 @@ set(resources "${CMAKE_CURRENT_LIST_DIR}/../../src/core/services/quick_launch/pr
 file(READ "${resources}/emoji.json" emoji)
 file(WRITE "${DEST}/Yasb/quick/emoji.js" ".pragma library\nconst ALL = ${emoji}")
 file(COPY "${resources}/Everything64.dll" DESTINATION "${DEST}")
+
+# The bar loads the files from this one, beside the folder. Windows takes long to check the names of many.
+find_program(RCC rcc HINTS "$ENV{Qt6_ROOT}/libexec" "$ENV{Qt6_ROOT}/bin" "$ENV{QT_ROOT_DIR}/bin" "$ENV{QT_ROOT_DIR}/libexec" REQUIRED)
+get_filename_component(DEST "${DEST}" ABSOLUTE)
+file(GLOB_RECURSE files RELATIVE "${DEST}" "${DEST}/*")
+list(REMOVE_ITEM files Everything64.dll)
+set(collection "<RCC><qresource prefix=\"/ui\">\n")
+foreach(file ${files})
+    string(APPEND collection "<file>${file}</file>\n")
+endforeach()
+file(WRITE "${DEST}/ui.qrc" "${collection}</qresource></RCC>\n")
+execute_process(COMMAND "${RCC}" --binary --no-compress -o "${DEST}.rcc" "${DEST}/ui.qrc" COMMAND_ERROR_IS_FATAL ANY)
+file(REMOVE "${DEST}/ui.qrc")

@@ -41,7 +41,6 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     defer s.close()
     let cores = yasb.win.physical_cores()
     let services = Services { apps: apps_at(s.home) }
-    defer services.disks.close()
     let initial = std.sys.Clock.now() / 1_000_000
     use_only_needed(mut s)
     let _ = s.measure(initial)
@@ -128,7 +127,12 @@ pub fn main() -> u8 {
         let exe = (try std.sys.Process.self_path()).ok() ?? return 1
         let sep = if std.os.target() is .Windows { "\\" } else { "/" }
         let dir = (try std.text.rsplit_once(exe, sep)).ok() ?? return 1
-        let ui = "${dir.before}/ui"
+        // One file, as Windows takes long to check the names of many
+        if !qt.resources("${dir.before}/ui.rcc") {
+            std.sys.Stdio.eprintln("Could not read ui.rcc")
+            return 1
+        }
+        let ui = ":/ui"
         if args.len() == 1 && args[0] == "--smoke" { return smoke(ui) }
         if !(std.os.target() is .Windows) || !yasb.win.only_instance() { return 1 }
         let home = yasb.home.config_home()

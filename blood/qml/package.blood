@@ -6,6 +6,6 @@ Package {
         Dep { name: "yasb.home" }
         Dep { name: "yasb.win", allow_ffi: true }
         Dep { name: "yasb.runtime", allow_ffi: true }
-        Dep { name: "qt", source: .Git { url: "https://github.com/SergioJuniorCE/blood-qt.git", rev: "9bfee7d112a5d4d3c1b2778534c5d4412734c09a", path: "qt" }, allow_ffi: true }
+        Dep { name: "qt", source: .Git { url: "https://github.com/SergioJuniorCE/blood-qt.git", rev: "b17b0a3dee74bfdb937d6af46ee23e6f7bdd180c", path: "qt" }, allow_ffi: true }
     ]
 }

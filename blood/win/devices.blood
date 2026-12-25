@@ -139,36 +139,14 @@ pub struct Drive {
     pub write: f64
 }
 
-pub struct Disks {
-    priv query: u64 = 0
-    priv mask: u32 = 0
-    priv rates: Vec<(u64, u64)> = []
-}
-
-pub fn Disks.close(d: Disks) needs { Raw } {
-    if std.os.target() is .Windows && d.query != 0 { let _ = Raw.query_close(d.query) }
-}
-
-/// Poll local volumes only. A disconnected network mapping can otherwise block the GUI thread.
-pub fn Disks.sample(mut d: Disks) -> Vec<Drive> needs { Raw } {
+/// Local volumes only. A disconnected network mapping can otherwise block the GUI thread.
+pub fn drives() -> Vec<Drive> needs { Raw } {
     let out: Vec<Drive> = []
     if !(std.os.target() is .Windows) { return out }
     let mask = Raw.drive_mask()
     let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    if d.mask != mask {
-        d.close()
-        d = Disks { mask }
-        let query: u64 = 0
-        if Raw.query_open(0, 0, mut query) == 0 { d.query = query }
-        for i in 0..26u64 {
-            let letter = letters[i..i + 1]
-            let kind = if (mask & (1u32 << i.to_u32())) != 0 { Raw.drive_type(wide("$letter:\\")) } else { 0 }
-            if query != 0 && (kind == 2 || kind == 3) {
-                d.rates.push((add_counter(query, "\\LogicalDisk($letter:)\\Disk Read Bytes/sec"), add_counter(query, "\\LogicalDisk($letter:)\\Disk Write Bytes/sec")))
-            } else { d.rates.push((0, 0)) }
-        }
-    }
-    if d.query != 0 { let _ = Raw.query_collect(d.query) }
+    let speeds: Vec<f64> = [0.0 for _ in 0..52u64]
+    Raw.drive_speeds(mut speeds)
     for i in 0..26u64 {
         if (mask & (1u32 << i.to_u32())) == 0 { continue }
         let letter = letters[i..i + 1].clone()
@@ -180,11 +158,9 @@ pub fn Disks.sample(mut d: Disks) -> Vec<Drive> needs { Raw } {
             let _ = Raw.volume_name(root, mut name, 261, 0, 0, 0, 0, 0)
             out.push(Drive {
                 letter: move letter, label: narrow(name), total, free, removable: kind == 2
-                read: value(d.rates[i].0), write: value(d.rates[i].1)
+                read: speeds[i * 2], write: speeds[i * 2 + 1]
             })
         }
     }
     out
 }
-
-pub fn Disks.new() -> Disks { Disks {} }

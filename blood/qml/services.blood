@@ -10,7 +10,6 @@ priv struct Listened {
 }
 
 priv struct Services {
-    disks: yasb.win.Disks = yasb.win.Disks.new()
     target: u64 = 0
     keyboard_target: u64 = 0
     quick: u64 = 0
@@ -45,9 +44,9 @@ priv fn publish_plans(error: str) needs { yasb.win.Raw, qt.Host } {
     let _ = qt.json("plans", "{\"items\":[${std.text.join(plans, ",")}],\"active\":${yasb.quoted(active)},\"error\":${yasb.quoted(error)}}")
 }
 
-priv fn publish_drives(mut disks: yasb.win.Disks) needs { yasb.win.Raw, qt.Host } {
+priv fn publish_drives() needs { yasb.win.Raw, qt.Host } {
     let drives: Vec<str> = []
-    for d in disks.sample() {
+    for d in yasb.win.drives() {
         let kind = if d.removable { "USB" } else { "Local" }
         let item = "{\"letter\":\"${d.letter}\",\"name\":${yasb.quoted(d.label)},\"type\":\"$kind\","
         item.push("\"total\":${d.total},\"free\":${d.free},\"read\":${yasb.fixed(d.read, 0)},\"write\":${yasb.fixed(d.write, 0)}}")
@@ -160,7 +159,7 @@ priv fn publish_due(mut v: Services, mut s: yasb.runtime.State, now: u64, reload
     if enabled(s, .Microphone) && listened(mut v.input, now, reload) { publish_audio(mut v.apps, true, .Sample) }
     if reload || now >= v.slow {
         v.slow = now + 1950
-        if enabled(s, .Disk) { publish_drives(mut v.disks) }
+        if enabled(s, .Disk) { publish_drives() }
     }
     if reload || now >= v.plans_due {
         v.plans_due = now + 5000
