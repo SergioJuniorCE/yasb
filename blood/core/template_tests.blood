@@ -17,6 +17,7 @@ test "labels fill in their fields" {
 test "unknown fields and stray braces stay as written" {
     assert render("{nope} }", sample()) == "{nope} }"
     assert render("{{x}} {", sample()) == "{x} {"
+    assert render("} {name} {x{é{{y{", sample()) == "} C {x{é{y{"
     assert render("", sample()) == ""
     assert render("é{name}é", sample()) == "éCé"
 }
