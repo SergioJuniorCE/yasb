@@ -70,6 +70,7 @@ pub fn render(label: str, fields: Fields) -> str {
     let out = ""
     let i: u64 = 0
     let from: u64 = 0
+    let no_more_closers = false
     while i < label.len() {
         let c = label.byte(i)
         if c != '{' && c != '}' { i += 1; continue }
@@ -80,7 +81,9 @@ pub fn render(label: str, fields: Fields) -> str {
             from = i
             continue
         }
-        let end: Option<u64> = if c == '{' { (try label.find_from("}", i)).ok() } else { .None }
+        let end: Option<u64> = if c == '{' && !no_more_closers {
+            (try label.find_from("}", i)).ok()
+        } else { .None }
         match end {
             .Some(e) => {
                 push_field(mut out, label[i + 1..e], fields)
@@ -88,6 +91,8 @@ pub fn render(label: str, fields: Fields) -> str {
                 from = i
             }
             .None => {
+                // A failed search rules out all remaining fields, but "{{" still needs unescaping.
+                if c == '{' { no_more_closers = true }
                 from = i
                 i += 1
             }
