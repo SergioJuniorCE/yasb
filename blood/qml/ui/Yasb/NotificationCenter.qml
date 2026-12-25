@@ -14,8 +14,10 @@ QtObject {
     readonly property bool doNotDisturbAvailable: quiet.available
     readonly property bool doNotDisturb: quiet.active
 
-    // The time a notification gives itself. Without a zone it is UTC
+    // The time a notification gives itself. Without a zone it is UTC. Most give none, and Qt takes milliseconds to find that
+    // no text is no date, as it asks Windows for every time zone
     function sent(stamp) {
+        if (!stamp) return 0
         return Date.parse(/T.*(Z|[+-]\d\d:?\d\d)$/i.test(stamp) || !stamp.includes("T") ? stamp : stamp + "Z") || 0
     }
     function url(path) { return path ? "file:///" + path.replace(/\\/g, "/").split("/").map((part, i) => i ? encodeURIComponent(part) : part).join("/") : "" }
