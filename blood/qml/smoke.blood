@@ -56,7 +56,7 @@ priv fn smoke(ui: str) -> u8 needs { qt.Host, std.sys.Fs } {
         id: 1, title: "Test", config: move config, widgets: move items
         screen: yasb.win.Screen { name: "Test", primary: true, scale: 1.0, area: yasb.Rect {} }
         theme: yasb.Theme.standard(true, 0x0088ff)
-        area: yasb.Rect {}, fonts: (0, 0), sections: (0, 0, 0)
+        area: yasb.Rect { x: 10, y: 20, w: 700, h: 40 }, fonts: (0, 0), sections: (0, 0, 0)
     }
     let state = yasb.runtime.State {
         home: "qml/test data", user_qml: true, bars: [move bar], log: yasb.home.Log.at("")

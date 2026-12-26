@@ -537,6 +537,8 @@ Item {
         Qt.callLater(() => Blood.send("smoke-ok"))
     }
     function orderChecks() {
+        const at = bar.Window.window
+        verify("where the bar opens", at.x === 10 && at.y === 20 && at.width === 700 && at.height === 40)
         const win = bar.Window.window, before = win.items.map(item => item.place)
         win.arranging = true
         const loader = Array.from(bar.parent.children).find(child => child instanceof Loader && child.item instanceof Arranger)

@@ -79,7 +79,11 @@ priv fn layout(s: yasb.runtime.State, bar: yasb.runtime.Bar) -> str needs { std.
         items.push("{\"slot\":\"$slot\",\"place\":$here,\"file\":${yasb.quoted(file)},\"index\":$i,\"kind\":\"$kind\",\"color\":$color}")
     }
     let auto_size = c.length is .Auto
+    // Where the window opens, from the screen's corner and in points, so it doesn't show anywhere else first
+    let at = bar.screen.area
+    let points = [yasb.fixed((n.to_f64()) / bar.screen.scale, 3) for n in [bar.area.x - at.x, bar.area.y - at.y, bar.area.w, bar.area.h]]
     let out = "{\"id\":${bar.id},\"name\":${yasb.quoted(c.name)},\"screen\":${yasb.quoted(bar.screen.name)},\"edge\":\"$edge\","
+    out.push("\"corner\":[${at.x},${at.y}],\"area\":[${std.text.join(points, ",")}],")
     out.push("\"themeFile\":${yasb.quoted(theme_file)},\"topmost\":${c.always_on_top},\"autoSize\":$auto_size,\"thickness\":${c.thickness},")
     out.push("\"background\":${paint(t.bar_background)},\"text\":${paint(t.text)},\"accent\":${paint(t.accent)},")
     out.push("\"font\":${yasb.quoted(t.font_family)},\"fontSize\":${t.font_size},\"radius\":${t.radius},")

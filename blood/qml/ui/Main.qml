@@ -14,8 +14,12 @@ Instantiator {
         title: "YasbBar " + modelData.id
         flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
             | Qt.NoDropShadowWindowHint | (modelData.topmost ? Qt.WindowStaysOnTopHint : 0)
-        width: bar.vertical ? modelData.thickness : Screen.width
-        height: bar.vertical ? Screen.height : modelData.thickness
+        // Qt keeps the corners of screens in pixels, as Windows does
+        screen: Qt.application.screens.find(s => s.virtualX === modelData.corner[0] && s.virtualY === modelData.corner[1]) ?? Qt.application.screens[0]
+        x: modelData.corner[0] + Math.round(modelData.area[0])
+        y: modelData.corner[1] + Math.round(modelData.area[1])
+        width: Math.round(modelData.area[2])
+        height: Math.round(modelData.area[3])
         color: "transparent"
         visible: sample?.visible ?? false
         signal pressed(point position)
