@@ -9,7 +9,7 @@ if ($lock -notmatch ('name: "qt"[^}]*commit: "' + $commit + '"')) {
 }
 cmake -S $Bridge -B out/bridge -A x64
 cmake --build out/bridge --config Release --parallel
-./windows/link.ps1 -Ir out/qml -Out qt-bin/yasb.exe -Subsystem WINDOWS -ExtraLibs out/bridge/Release/bloodqt.lib
+./windows/link.ps1 -Ir out/qml -Out qt-bin/BloodSB.exe -Subsystem WINDOWS -ExtraLibs out/bridge/Release/bloodqt.lib
 Copy-Item out/bridge/Release/bloodqt.dll, bin/yasbc.exe qt-bin
 Copy-Item "$Bridge/LICENSE" qt-bin/blood-qt-LICENSE.txt
 Copy-Item ../LICENSE qt-bin/LICENSE.txt

@@ -31,7 +31,7 @@ function Shot($name) {
 }
 $dumps = Join-Path ([IO.Path]::GetTempPath()) 'yasb-dumps'
 if ($env:CI) {
-    $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\yasb.exe'
+    $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\BloodSB.exe'
     New-Item -Force $key | Out-Null
     Set-ItemProperty $key DumpFolder $dumps
     Set-ItemProperty $key DumpType 2 -Type DWord
@@ -63,9 +63,9 @@ Yasbc monitor-info | Out-Null
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 function Entry { (Get-ItemProperty $run -Name YASB -ErrorAction SilentlyContinue).YASB }
 Yasbc enable-autostart | Out-Null
-if ((Entry) -ne "`"$Bin\yasb.exe`"") { throw "Autostart is $(Entry)" }
+if ((Entry) -ne "`"$Bin\BloodSB.exe`"") { throw "Autostart is $(Entry)" }
 Yasbc enable-autostart --user-qml | Out-Null
-if ((Entry) -ne "`"$Bin\yasb.exe`" --user-qml") { throw "Autostart is $(Entry)" }
+if ((Entry) -ne "`"$Bin\BloodSB.exe`" --user-qml") { throw "Autostart is $(Entry)" }
 Yasbc disable-autostart | Out-Null
 if (Entry) { throw 'Autostart is still on' }
 Set-ItemProperty $run -Name YASB -Value 'C:\other\yasb.exe'
@@ -82,7 +82,7 @@ if ($Player) {
 }
 
 $before = WorkTop
-$bar = if (Test-Path "$Bin/bloodqt.dll") { Start-Process "$Bin/yasb.exe" -ArgumentList '--user-qml' -PassThru -RedirectStandardError "$Out/stderr.txt" } else { Start-Process "$Bin/yasb.exe" -PassThru -RedirectStandardError "$Out/stderr.txt" }
+$bar = if (Test-Path "$Bin/bloodqt.dll") { Start-Process "$Bin/BloodSB.exe" -ArgumentList '--user-qml' -PassThru -RedirectStandardError "$Out/stderr.txt" } else { Start-Process "$Bin/BloodSB.exe" -PassThru -RedirectStandardError "$Out/stderr.txt" }
 try {
     Wait-For 'the first bar is on screen' { (Bar 1) -ne 0 -and [Native.Win]::IsWindowVisible((Bar 1)) }
     Start-Sleep 3
@@ -397,7 +397,7 @@ bars:
     if ($env:CI -and (Test-Path $cdb)) {
         # Where it crashed or hangs, when it did
         Start-Sleep 3
-        $dump = Get-ChildItem $dumps -Filter yasb*.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
+        $dump = Get-ChildItem $dumps -Filter BloodSB*.dmp -ErrorAction SilentlyContinue | Select-Object -First 1
         $env:_NT_SYMBOL_PATH = "srv*$env:TEMP\symbols*https://msdl.microsoft.com/download/symbols"
         if ($dump) { & $cdb -z $dump.FullName -c '.ecxr; kc 60; ~*kc 12; q' | Select-Object -First 250 | Write-Host }
         elseif (-not $bar.HasExited) { & $cdb -pv -p $bar.Id -c '~0kc 60; q' | Select-Object -First 120 | Write-Host }

@@ -1,5 +1,5 @@
 # Compares YASB builds on one Windows machine, with the same bar in each. Needs an empty desktop and PowerShell 7.
-# -Apps: name = folder with yasb.exe. A name ending in "2.x" gets the older version's config.
+# -Apps: name = folder with BloodSB.exe, or yasb.exe for the Python versions. A name ending in "2.x" gets the older version's config.
 param([Parameter(Mandatory)] [Collections.Specialized.OrderedDictionary] $Apps, [Parameter(Mandatory)] [string] $Out,
       [int] $Starts = 10, [int] $Rounds = 3, [int] $Settle = 45, [int] $Sample = 60)
 $ErrorActionPreference = 'Stop'
@@ -133,6 +133,7 @@ function Shot($name) {
     [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size)
     $b.Save("$Out/$name.png")
 }
+function Program($app) { if (Test-Path "$app/BloodSB.exe") { "$app/BloodSB.exe" } else { "$app/yasb.exe" } }
 function Median($list) { $s = @($list | Sort-Object); $n = $s.Count; if ($n % 2) { $s[($n - 1) / 2] } else { ($s[$n / 2 - 1] + $s[$n / 2]) / 2 } }
 
 (New-Object -ComObject Shell.Application).MinimizeAll()
@@ -146,7 +147,7 @@ $variants = @(foreach ($set in 'common', 'many') { foreach ($name in $Apps.Keys)
 foreach ($round in 0..$Starts) { foreach ($v in $variants) {
     Configure $v.name $v.set
     $process = $null
-    $time = [Bench]::Start("$($v.app)/yasb.exe", $width, [ref] $process)
+    $time = [Bench]::Start((Program $v.app), $width, [ref] $process)
     Write-Host ("start {0} {1,-6} {2,-24} window {3,6:n0} ms, drawn {4,6:n0} ms" -f $round, $v.set, $v.name, $time[0], $time[1])
     $rows += [pscustomobject] @{ kind = 'start'; round = $round; set = $v.set; name = $v.name; shown = $time[0]; drawn = $time[1] }
     Start-Sleep 2
@@ -155,7 +156,7 @@ foreach ($round in 0..$Starts) { foreach ($v in $variants) {
 foreach ($round in 1..$Rounds) { foreach ($v in $variants) {
     Configure $v.name $v.set
     $process = $null
-    [Bench]::Start("$($v.app)/yasb.exe", $width, [ref] $process) | Out-Null
+    [Bench]::Start((Program $v.app), $width, [ref] $process) | Out-Null
     Start-Sleep $Settle
     $ids = Tree $process.Id
     $clock = [Diagnostics.Stopwatch]::StartNew()

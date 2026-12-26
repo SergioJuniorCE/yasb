@@ -118,7 +118,7 @@ extern "C" unsigned yasb_autostart(unsigned what, PCWSTR args) {
     if (!n || n == MAX_PATH) return 3;
     // yasbc.exe is beside it
     std::wstring exe(path, n);
-    exe = exe.substr(0, exe.find_last_of(L'\\') + 1) + L"yasb.exe";
+    exe = exe.substr(0, exe.find_last_of(L'\\') + 1) + L"BloodSB.exe";
     const std::wstring own = L'"' + exe + L'"';
     if (what == 1) {
         if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return 3;

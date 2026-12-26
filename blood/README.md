@@ -1,7 +1,7 @@
 # BloodSB
 
 BloodSB is a partial, unofficial rewrite of YASB's bar in [Blood](https://github.com/anomalyco/blood).
-The programs keep the names `yasb.exe` and `yasbc.exe`. Two Windows builds share the same Blood configuration, monitor handling, widget readings and `yasbc`.
+The bar is `BloodSB.exe`. Its command line tool keeps the name `yasbc.exe`. Two Windows builds share the same Blood configuration, monitor handling, widget readings and `yasbc`.
 Neither needs Python at runtime. The full Python application remains in `../src`.
 
 | Windows artifact | Interface |
@@ -10,12 +10,12 @@ Neither needs Python at runtime. The full Python application remains in `../src`
 | `yasb-qt-windows-x64` | Qt Quick via [blood-qt](https://github.com/SergioJuniorCE/blood-qt), including the Qt DLLs and QML files |
 
 Open a successful [Blood workflow run](https://github.com/SergioJuniorCE/BloodSB/actions/workflows/blood.yaml) and download the desired artifact.
-Extract the whole artifact into its own directory. Keep the Qt build's `ui` directory beside `yasb.exe`.
+Extract the whole artifact into its own directory. Keep the Qt build's `ui` directory beside `BloodSB.exe`.
 For a first run, open PowerShell there and use a separate config directory.
 
 ```powershell
 $env:YASB_CONFIG_HOME = "$env:LOCALAPPDATA\yasb-blood-preview"
-.\yasb.exe
+.\BloodSB.exe
 ```
 
 Run `.\yasbc.exe stop` before switching builds.
@@ -103,7 +103,7 @@ What providers need of Windows they ask of Blood, and `windows/quick.cpp` answer
 The bar menu supports reload, starting with Windows and exit. Native popup blur is unavailable.
 Default popups have an opaque background for readability.
 
-To load **trusted** QML from your config folder, start `.\yasb.exe --user-qml`. QML runs code in
+To load **trusted** QML from your config folder, start `.\BloodSB.exe --user-qml`. QML runs code in
 the bar process. A theme named `Amber` loads `themes/Amber.qml` and a widget named `Custom` loads
 `widgets/Custom/Custom.qml`. The [test folder](qml/test%20data) has working examples. Use them with
 
@@ -183,7 +183,7 @@ blood build --emit-ir yasb.qml.main --target x86_64-pc-windows-msvc -o out/qml
 
 ```powershell
 # Windows, in a Visual Studio developer PowerShell 7 with LLVM 21 on PATH
-./windows/link.ps1 -Ir out/yasb -Out bin/yasb.exe -Subsystem WINDOWS
+./windows/link.ps1 -Ir out/yasb -Out bin/BloodSB.exe -Subsystem WINDOWS
 ./windows/link.ps1 -Ir out/yasbc -Out bin/yasbc.exe
 ./windows/native.ps1 -Ir out/yasbc -Out out/native/player.exe
 ./windows/smoke.ps1 -Bin bin -Out smoke

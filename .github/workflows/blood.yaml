@@ -73,7 +73,7 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
           $env:PATH = "C:\llvm\bin;$env:PATH"
-          ./windows/link.ps1 -Ir out/yasb -Out bin/yasb.exe -Subsystem WINDOWS
+          ./windows/link.ps1 -Ir out/yasb -Out bin/BloodSB.exe -Subsystem WINDOWS
           ./windows/link.ps1 -Ir out/yasbc -Out bin/yasbc.exe
           ./windows/native.ps1 -Ir out/yasbc -Out out/native/player.exe
       - uses: actions/upload-artifact@v4
@@ -115,7 +115,7 @@ jobs:
           $env:QML_IMPORT_PATH = $null
           $env:QT_LOGGING_RULES = 'qt.qpa.fonts.debug=true'
           $env:QT_FORCE_STDERR_LOGGING = '1'
-          $probe = Start-Process ./qt-bin/yasb.exe -ArgumentList '--smoke' -PassThru -RedirectStandardError out/fonts.txt
+          $probe = Start-Process ./qt-bin/BloodSB.exe -ArgumentList '--smoke' -PassThru -RedirectStandardError out/fonts.txt
           $clock = [Diagnostics.Stopwatch]::StartNew()
           if (-not $probe.WaitForExit(60000)) { $probe.Kill(); Get-Content out/fonts.txt -Tail 40 | Write-Host; throw 'QML check timed out' }
           Write-Host "The QML check took $($clock.ElapsedMilliseconds) ms"

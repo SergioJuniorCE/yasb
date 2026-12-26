@@ -50,7 +50,7 @@ pub fn run(args: Vec<str>) -> u8 needs { std.sys.Stdio, std.sys.Clock, yasb.win.
         "-v" | "--version" => { say("yasbc $VERSION"); return 0 }
         "enable-autostart" | "enable-autostart --user-qml" => {
             if yasb.win.set_autostart(true, line.contains("--user-qml")) == .On { say("YASB starts with Windows"); return 0 }
-            std.sys.Stdio.eprintln("yasbc: could not turn it on. Is yasb.exe beside yasbc.exe?")
+            std.sys.Stdio.eprintln("yasbc: could not turn it on. Is BloodSB.exe beside yasbc.exe?")
             return 1
         }
         "disable-autostart" => {

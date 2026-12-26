@@ -20,7 +20,7 @@ QtObject {
         && !["FolderView", "Program Manager", "Search", "Start", "python3", "pythonw3"].includes(win.title.trim())
         && !["WorkerW", "TopLevelWindowForOverflowXamlIsland", "Shell_TrayWnd",
              "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow"].includes(win.className)
-        && !["SearchHost.exe", "komorebi.exe", "yasb.exe", "Flow.Launcher.exe"].includes(win.exe)
+        && !["SearchHost.exe", "komorebi.exe", "yasb.exe", "BloodSB.exe", "Flow.Launcher.exe"].includes(win.exe)
         && !ignoreTitles.includes(win.title.trim()) && !ignoreClasses.includes(win.className)
         && !ignoreProcesses.includes(win.exe)
 
