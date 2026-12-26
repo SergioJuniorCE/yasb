@@ -91,6 +91,8 @@ pub struct OpenWindow {
     pub flashing: bool = false
     /// Has a minimize box, and no dialog in the way
     pub minimizable: bool = true
+    /// Covers its whole monitor and takes clicks, as a borderless game does
+    pub fullscreen: bool = false
     pub monitor: u64 = 0
 }
 
@@ -119,6 +121,19 @@ pub fn has_button(style: i64, owned: bool, class: str, program: str) -> bool {
             std.text.ascii_lower_str(program) != "explorer.exe"
         _ => true
     }
+}
+
+priv fn fills_monitor(hwnd: u64) -> bool needs { Raw } {
+    if !(std.os.target() is .Windows) { return false }
+    // GWL_EXSTYLE: WS_EX_TRANSPARENT, which overlays have so that clicks go through them
+    if (Raw.window_long(hwnd, -20) & 0x20) != 0 { return false }
+    // MONITORINFO is 40 bytes: its size, then the monitor's edges at 4
+    let info = words(5)
+    info[0] = 40
+    if Raw.monitor_info(Raw.monitor_of(hwnd, 2), mut info) == 0 { return false }
+    let x = signed32(info, 4)
+    let y = signed32(info, 8)
+    rect_of(hwnd) == yasb.Rect { x, y, w: signed32(info, 12) - x, h: signed32(info, 16) - y }
 }
 
 /// The windows a taskbar shows, front to back.
@@ -156,7 +171,7 @@ pub fn open_windows() -> Vec<OpenWindow> needs { Raw } {
             flashing: at != front && Raw.flashing(at) != 0
             // GWL_STYLE: WS_MINIMIZEBOX. MONITOR_DEFAULTTONEAREST
             minimizable: (Raw.window_long(at, -16) & 0x20000) != 0 && Raw.is_enabled(at) != 0
-            monitor: Raw.monitor_of(at, 2)
+            fullscreen: fills_monitor(at), monitor: Raw.monitor_of(at, 2)
         })
     }
     out
@@ -174,7 +189,7 @@ pub fn icon_url(hwnd: u64, path: str) -> str needs { Raw } {
 pub fn window_json(w: OpenWindow, icon: str, app: str, opened: u64) -> str {
     let out = "{\"hwnd\":${w.hwnd},\"pid\":${w.pid},\"title\":${yasb.quoted(w.title)},\"className\":${yasb.quoted(w.class)},"
     out.push("\"process\":${yasb.quoted(basename(w.path))},\"active\":${w.active},\"minimized\":${w.minimized},\"cloaked\":${w.cloaked},")
-    out.push("\"flashing\":${w.flashing},\"canMinimize\":${w.minimizable},\"monitor\":\"${w.monitor}\",")
+    out.push("\"flashing\":${w.flashing},\"canMinimize\":${w.minimizable},\"fullscreen\":${w.fullscreen},\"monitor\":\"${w.monitor}\",")
     out.push("\"appId\":${yasb.quoted(app)},\"opened\":$opened,\"icon\":${yasb.quoted(icon)}}")
     out
 }

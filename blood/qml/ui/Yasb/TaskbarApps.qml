@@ -26,10 +26,12 @@ QtObject {
     readonly property int iconRevision: 0
     readonly property bool peekAvailable: Blood.state.canPeek ?? false
 
+    // Borderless games have no minimize box either, but are no dialogs. Minimized, they no longer cover the screen
+    function isDialog(window) { return !window.canMinimize && !window.fullscreen && !window.minimized }
     function shown(window) {
         return window.title.trim() !== "" && window.process !== "" && !ignoreTitles.includes(window.title)
             && !ignoreClasses.includes(window.className) && !ignoreProcesses.includes(window.process)
-            && (window.canMinimize || !strictFiltering) && !(onlyVisible && window.cloaked)
+            && !(strictFiltering && isDialog(window)) && !(onlyVisible && window.cloaked)
             && (screenName === "" || window.monitor === Blood.state.monitorHandles?.[screenName])
     }
     function send(name, id, more) { Blood.send("taskbar-" + name + " " + JSON.stringify(Object.assign({ id }, more))) }

@@ -110,6 +110,9 @@ Item {
         const ids = () => apps.apps.map(app => app.id).join()
         verify("pinned apps come first", ids() === "aumid:B,aumid:WindowsTerminal,path:C:\\a.exe" && apps.apps[0].windows[0].minimized)
         verify("buttons", taskbar.buttons.length === 3)
+        const dialog = { title: "Game", className: "G", process: "g.exe", canMinimize: false, fullscreen: false, minimized: false }
+        verify("borderless games are no dialogs", !apps.shown(dialog) && apps.shown(Object.assign({}, dialog, { fullscreen: true }))
+            && apps.shown(Object.assign({}, dialog, { minimized: true })))
         apps.strictFiltering = false
         verify("every window", apps.apps.length === 4 && ids().endsWith("path:C:\\c.exe,path:C:\\a.exe"))
         apps.onlyVisible = true
