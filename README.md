@@ -1,9 +1,9 @@
-# YASB in Blood
+# BloodSB
 
-This fork develops the [Blood rewrite](./blood/README.md) on its default branch, `blood-rewrite`.
+BloodSB is an unofficial port of [YASB](https://github.com/amnweb/yasb) to Blood. This fork develops the [Blood rewrite](./blood/README.md) on its default branch, `blood-rewrite`.
 The Windows preview runs without Python. It includes 12 widgets and two renderers.
 
-- [Download Windows builds](https://github.com/SergioJuniorCE/yasb/actions/workflows/blood.yaml) from a successful run. Choose `yasb-qt-windows-x64` for the original QML widgets and popups.
+- [Download Windows builds](https://github.com/SergioJuniorCE/BloodSB/actions/workflows/blood.yaml) from a successful run. Choose `yasb-qt-windows-x64` for the original QML widgets and popups.
 - [Get started and check feature coverage](./blood/README.md) before using an existing configuration.
 - [blood-qt](https://github.com/SergioJuniorCE/blood-qt) provides the Qt Quick bindings.
 

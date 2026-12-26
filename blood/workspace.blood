@@ -1,4 +1,4 @@
-/// YASB in Blood. `core` is pure and runs its tests anywhere; `app` is the Windows program.
+/// BloodSB, YASB in Blood. `core` is pure and runs its tests anywhere; `app` is the Windows program.
 Workspace {
     members: ["core", "win", "home", "app", "cli", "runtime", "qml"]
     toolchain: "0.0.19"

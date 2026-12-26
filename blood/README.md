@@ -1,7 +1,7 @@
-# YASB in Blood
+# BloodSB
 
-A partial rewrite of YASB's bar in [Blood](https://github.com/anomalyco/blood).
-Two Windows builds share the same Blood configuration, monitor handling, widget readings and `yasbc`.
+BloodSB is a partial, unofficial rewrite of YASB's bar in [Blood](https://github.com/anomalyco/blood).
+The programs keep the names `yasb.exe` and `yasbc.exe`. Two Windows builds share the same Blood configuration, monitor handling, widget readings and `yasbc`.
 Neither needs Python at runtime. The full Python application remains in `../src`.
 
 | Windows artifact | Interface |
@@ -9,7 +9,7 @@ Neither needs Python at runtime. The full Python application remains in `../src`
 | `yasb-windows-x64` | Blood UI |
 | `yasb-qt-windows-x64` | Qt Quick via [blood-qt](https://github.com/SergioJuniorCE/blood-qt), including the Qt DLLs and QML files |
 
-Open a successful [Blood workflow run](https://github.com/SergioJuniorCE/yasb/actions/workflows/blood.yaml) and download the desired artifact.
+Open a successful [Blood workflow run](https://github.com/SergioJuniorCE/BloodSB/actions/workflows/blood.yaml) and download the desired artifact.
 Extract the whole artifact into its own directory. Keep the Qt build's `ui` directory beside `yasb.exe`.
 For a first run, open PowerShell there and use a separate config directory.
 
