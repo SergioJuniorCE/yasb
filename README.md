@@ -10,7 +10,7 @@ A Windows status bar with 36 widgets, written in [Blood](https://github.com/anom
 ![Windows x64](https://img.shields.io/badge/Windows-x64-17191d)
 ![36 widgets](https://img.shields.io/badge/widgets-36-d3213c)
 ![No Python](https://img.shields.io/badge/Python-none-17191d)
-[![License](https://img.shields.io/github/license/SergioJuniorCE/BloodSB?color=17191d)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-17191d)](LICENSE)
 
 <img src="docs/assets/readme/bloodsb.png" width="880" alt="The BloodSB bar with network, processor, memory, disk and keyboard readings, above its Launchpad, calendar and QuickLaunch popups">
 
