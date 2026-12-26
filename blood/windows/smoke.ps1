@@ -386,6 +386,14 @@ bars:
         $helpers | ForEach-Object { $_.Kill() }
     }
 
+    if (Test-Path "$Bin/ui.rcc") {
+        $second = Start-Process "$Bin/BloodSB.exe" -PassThru
+        if (-not $second.WaitForExit(10000)) { $second.Kill(); throw 'A second copy kept running' }
+        if ($second.ExitCode -ne 1 -or $bar.HasExited) { throw "The second copy ended with $($second.ExitCode)" }
+        if (-not (Select-String -Quiet 'Another copy is already running' (Join-Path $env:YASB_CONFIG_HOME 'yasb-exits.log'))) { throw 'The second copy did not say why it ended' }
+        Write-Host 'ok: a second copy ends and says why'
+    }
+
     Yasbc stop | Out-Null
     if (-not $bar.WaitForExit(10000)) { throw 'stop did not end yasb' }
     Write-Host "yasb exited with $($bar.ExitCode)"

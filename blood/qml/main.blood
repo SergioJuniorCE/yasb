@@ -118,32 +118,60 @@ priv fn run(mut s: yasb.runtime.State, ui: str) -> u8 needs { qt.Host, yasb.win.
     0
 }
 
+priv fn two(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+/// Ends a run early, saying why where the next run won't erase it.
+priv fn give_up(home: str, code: u8, why: str) -> u8 needs { yasb.win.Raw, std.sys.Fs, std.sys.Stdio } {
+    std.sys.Stdio.eprintln(why)
+    let t = yasb.win.now()
+    yasb.home.note_exit(home, "${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}:${two(t.second)}", "Ended with $code: $why")
+    code
+}
+
+/// The folder with the program and its files.
+priv fn program_folder() -> Option<str> needs { std.sys.Process } {
+    let exe = (try std.sys.Process.self_path()).ok() ?? return .None
+    let sep = if std.os.target() is .Windows { "\\" } else { "/" }
+    let dir = (try std.text.rsplit_once(exe, sep)).ok() ?? return .None
+    .Some(dir.before.clone())
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, qt.Host, yasb.win.Raw } {
-        if !qt.open() { return 1 }
-        defer qt.close()
         let args = std.os.args()
-        qt.boolean("testing", false)
-        let exe = (try std.sys.Process.self_path()).ok() ?? return 1
-        let sep = if std.os.target() is .Windows { "\\" } else { "/" }
-        let dir = (try std.text.rsplit_once(exe, sep)).ok() ?? return 1
-        // One file, as Windows takes long to check the names of many
-        if !qt.resources("${dir.before}/ui.rcc") {
-            std.sys.Stdio.eprintln("Could not read ui.rcc")
-            return 1
-        }
         let ui = ":/ui"
-        if args.len() == 1 && args[0] == "--smoke" { return smoke(ui) }
-        if !(std.os.target() is .Windows) || !yasb.win.only_instance() { return 1 }
+        if args.len() == 1 && args[0] == "--smoke" {
+            if !qt.open() { return 1 }
+            defer qt.close()
+            qt.boolean("testing", false)
+            let dir = program_folder() ?? return 1
+            if !qt.resources("$dir/ui.rcc") {
+                std.sys.Stdio.eprintln("Could not read ui.rcc")
+                return 1
+            }
+            return smoke(ui)
+        }
+        if !(std.os.target() is .Windows) { return 1 }
         let home = yasb.home.config_home()
-        if !(try yasb.home.prepare(home)).is_ok() { return 1 }
+        if !(try yasb.home.prepare(home)).is_ok() { return give_up(home, 1, "Could not write to the config folder") }
+        // Before Qt, which can take seconds to load: a copy started meanwhile must be the one to end
+        if !yasb.win.only_instance() { return give_up(home, 1, "Another copy is already running") }
+        if !qt.open() { return give_up(home, 1, "Qt could not start") }
+        defer qt.close()
+        qt.boolean("testing", false)
+        let dir = program_folder() ?? return give_up(home, 1, "Could not find the program's own folder")
+        // One file, as Windows takes long to check the names of many
+        if !qt.resources("$dir/ui.rcc") { return give_up(home, 1, "Could not read ui.rcc") }
         let user_qml = args.len() == 1 && args[0] == "--user-qml"
         let s = yasb.runtime.State { user_qml, home: home.clone(), log: yasb.home.Log.at("$home/yasb.log") }
         let errs = s.load()
-        if !errs.none() {
-            std.sys.Stdio.eprintln(std.text.join(errs.lines, "\n"))
-            return 1
+        if !errs.none() { return give_up(home, 1, "config.yaml has mistakes: ${std.text.join(errs.lines, "\n")}") }
+        let code = run(mut s, ui)
+        match code {
+            0 => 0
+            2 => give_up(home, 2, "Could not send the bars to QML")
+            3 => give_up(home, 3, "Could not load Main.qml")
+            _ => give_up(home, code, "Could not send a change to QML")
         }
-        run(mut s, ui)
     }
 }

@@ -19,3 +19,15 @@ test "a config that is there is never replaced" {
         assert read_file("h/config.yaml") == .Some("bars: {}\n")
     }
 }
+
+test "why runs ended is kept across runs, without growing forever" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("h")?
+        note_exit("h", "09:00", "first")
+        note_exit("h", "09:01", "two\nlines")
+        assert read_file("h/yasb-exits.log") == .Some("09:00 first\n09:01 two; lines\n")
+        for i in 0..100u64 { note_exit("h", "10:00", "n$i") }
+        let text = read_file("h/yasb-exits.log") ?? ""
+        assert text.starts_with("10:00 n0\n") && text.ends_with("10:00 n99\n")
+    }
+}

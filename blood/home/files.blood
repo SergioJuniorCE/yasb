@@ -50,6 +50,17 @@ pub fn prepare(home: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     if !std.sys.Fs.exists(path)? { std.sys.write_text(path, FIRST_CONFIG)? }
 }
 
+/// Adds a line to `yasb-exits.log`: why a run ended early. `yasb.log` can't tell, as the next run starts it afresh.
+pub fn note_exit(home: str, when: str, why: str) needs { std.sys.Fs } {
+    let path = "$home/yasb-exits.log"
+    let old = read_file(path) ?? ""
+    let lines: Vec<str> = [l.clone() for l in old.split("\n") if !l.is_empty()]
+    lines.push("$when ${why.replace("\n", "; ")}")
+    let from = if lines.len() > 100 { lines.len() - 100 } else { 0 }
+    let kept: Vec<str> = [lines[i].clone() for i in from..lines.len()]
+    let _ = try std.sys.write_text(path, "${std.text.join(kept, "\n")}\n")
+}
+
 /// `yasb.log`, started afresh each run and kept short.
 pub struct Log {
     pub path: str

@@ -214,7 +214,7 @@ The programs need a CPU with AVX2, Blood's default for x86-64.
 | --- | --- |
 | `core` | Config, geometry, labels, clock formats, themes, commands. Pure, tested anywhere |
 | `win` | Win32: readings, monitors, window placement, the command pipe |
-| `home` | The config folder and the log |
+| `home` | The config folder, the log, and `yasb-exits.log`, which keeps why runs ended early |
 | `runtime` | Shared bar state, placement, config reload, readings and commands |
 | `app` | Blood UI renderer and event loop |
 | `qml` | Qt Quick renderer, service adapters, QML staging and test fixtures |
